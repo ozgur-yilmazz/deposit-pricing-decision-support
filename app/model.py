@@ -13,6 +13,10 @@ import numpy as np
 from . import config
 
 
+class DataIncomplete(Exception):
+    """Karar için gereken veri eksik: yanlış öneri üretmektense durulur."""
+
+
 @dataclass(frozen=True)
 class RenewalModel:
     a: float
@@ -31,22 +35,33 @@ def fit(spread, renewal, iterations: int = 25) -> RenewalModel:
     """Lojistik regresyon, Newton yöntemiyle. 25 tekrar bu veri için fazlasıyla yeterli."""
     x = np.column_stack([np.ones(len(spread)), np.asarray(spread, dtype=float)])
     y = np.asarray(renewal, dtype=float)
+    # Duyarlılık ölçülemezse geçmiş ortalama kullanılır: b = 0, yani reliable False.
+    mean = np.clip(y.mean(), 0.001, 0.999)
+    constant = RenewalModel(float(np.log(mean / (1 - mean))), 0.0)
+    if np.ptp(x[:, 1]) < 1e-9:
+        return constant
     beta = np.zeros(2)
     for _ in range(iterations):
         p = 1 / (1 + np.exp(-x @ beta))
         gradient = x.T @ (y - p)
         hessian = (x * (p * (1 - p))[:, None]).T @ x
-        step = np.linalg.solve(hessian, gradient)
+        try:
+            step = np.linalg.solve(hessian, gradient)
+        except np.linalg.LinAlgError:
+            return constant
         beta += step
         if np.abs(step).max() < 1e-10:
-            break
-    return RenewalModel(float(beta[0]), float(beta[1]))
+            return RenewalModel(float(beta[0]), float(beta[1]))
+    return constant  # yakınsamadı
 
 
 def history(conn: sqlite3.Connection, product_id: str) -> list[sqlite3.Row]:
-    return conn.execute(
+    rows = conn.execute(
         "SELECT * FROM v_renewal_history WHERE product_id = ? ORDER BY week", (product_id,)
     ).fetchall()
+    if len(rows) <= config.HOLDOUT_WEEKS:
+        raise DataIncomplete(f"{config.PRODUCTS[product_id]['name']}: en az {config.HOLDOUT_WEEKS + 1} haftalık geçmiş gerekir")
+    return rows
 
 
 def fit_all(conn: sqlite3.Connection) -> dict[str, RenewalModel]:
@@ -57,9 +72,12 @@ def fit_all(conn: sqlite3.Connection) -> dict[str, RenewalModel]:
     return models
 
 
-def backtest(conn: sqlite3.Connection, weeks: int = config.HOLDOUT_WEEKS) -> list[dict]:
-    """Son haftaları saklar, öncesiyle eğitir. "Hep geçmiş ortalama" tahminiyle kıyaslar."""
-    out = []
+def backtest(conn: sqlite3.Connection) -> list[dict]:
+    """Son haftaları saklar, öncesiyle eğitir. "Hep geçmiş ortalama" tahminiyle kıyaslar.
+
+    Faiz farkı biliniyor sayılır: rakip faizini tahmin etme hatası ölçülmez.
+    """
+    weeks, out = config.HOLDOUT_WEEKS, []
     for pid, p in config.PRODUCTS.items():
         rows = history(conn, pid)
         train, test = rows[:-weeks], rows[-weeks:]

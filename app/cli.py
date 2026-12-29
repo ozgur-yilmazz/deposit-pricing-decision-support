@@ -1,15 +1,24 @@
-"""python -m app.cli kur : veriyi üretir, yükler, iki demo kullanıcı açar."""
+"""python -m app.cli kur : veriyi üretir, yükler, iki demo kullanıcı açar.
+python -m app.cli degerlendir : motoru son 13 haftada o günkü faizlerle karşılaştırır."""
 import argparse
 
-from . import config, db, ingest, security, synth
+from . import config, db, ingest, pricing, security, synth
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("komut", choices=["kur", "yukle"], help="kur: sıfırdan hazırla, yukle: CSV'leri yeniden yükle")
+    parser.add_argument("komut", choices=["kur", "yukle", "degerlendir"],
+                        help="kur: sıfırdan hazırla, yukle: CSV'leri yeniden yükle, degerlendir: motoru geçmişte dene")
     args = parser.parse_args()
     conn = db.connect()
     db.init(conn)
+    if args.komut == "degerlendir":
+        rows = pricing.policy_backtest(conn, synth.TRUE_PARAMS)
+        for r in rows:
+            print(f"{r['week']}  katkı farkı {r['nii_gain_mn']:+6.1f} mn TL, yenileme farkı {r['renewal_gain_pp']:+.2f} puan")
+        print(f"Ortalama katkı farkı: {sum(r['nii_gain_mn'] for r in rows) / len(rows):+.1f} mn TL")
+        conn.close()
+        return
     if args.komut == "kur":
         synth.generate(config.DATA_DIR / "raw")
     for source, s in ingest.load(conn, config.DATA_DIR / "raw").items():

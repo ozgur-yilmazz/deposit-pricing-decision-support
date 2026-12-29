@@ -44,9 +44,10 @@ def _deposit(row: dict) -> tuple:
 
 
 def _competitor(row: dict) -> tuple:
-    if not row["bank"]:
+    bank = (row["bank"] or "").strip()
+    if not bank:
         raise ValueError("banka adı boş")
-    return _week(row), row["bank"], _product(row), _number(row, "rate", 1, 100)
+    return _week(row), bank, _product(row), _number(row, "rate", 1, 100)
 
 
 def _upcoming(row: dict) -> tuple:
@@ -70,6 +71,8 @@ def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
             with (folder / f"{source}.csv").open(encoding="utf-8", newline="") as f:
                 for row_no, row in enumerate(csv.DictReader(f), start=2):  # 1. satır başlık
                     try:
+                        if None in row:  # ondalık virgül "12,5" iki alana bölünür
+                            raise ValueError("fazladan alan")
                         record = validate(row)
                         if record[:key_len] in seen:
                             raise ValueError("tekrar eden satır")
@@ -77,12 +80,13 @@ def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
                         good.append(record)
                     except ValueError as err:
                         bad.append((source, row_no, str(err), json.dumps(row, ensure_ascii=False)))
+            if not good:
+                raise ValueError(f"{source}: geçerli satır yok, eski veri korunur")
             # source sabit listeden gelir, kullanıcı girdisi değildir.
             conn.execute(f"DELETE FROM {source}")
             conn.execute("DELETE FROM quarantine WHERE source = ?", (source,))
-            if good:
-                marks = ",".join("?" * len(good[0]))
-                conn.executemany(f"INSERT INTO {source} VALUES ({marks})", good)
+            marks = ",".join("?" * len(good[0]))
+            conn.executemany(f"INSERT INTO {source} VALUES ({marks})", good)
             conn.executemany("INSERT INTO quarantine VALUES (?, ?, ?, ?)", bad)
             summary[source] = {"yuklenen": len(good), "karantina": len(bad)}
         conn.execute("COMMIT")

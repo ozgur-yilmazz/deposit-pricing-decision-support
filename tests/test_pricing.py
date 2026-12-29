@@ -2,8 +2,8 @@ import itertools
 
 import pytest
 
-from app import pricing
-from app.model import RenewalModel
+from app import pricing, synth
+from app.model import DataIncomplete, RenewalModel
 
 
 @pytest.fixture
@@ -40,6 +40,11 @@ def test_target_and_rate_limits_hold(products):
     assert all(abs(x["change_pp"]) <= 1.0 for x in r["lines"])
 
 
+def test_rate_limit_is_never_rounded_up(products):
+    p = products[0]
+    assert max(abs(pricing.candidate_rates(p, 0.40) - p.current_rate)) == 0.25
+
+
 def test_impossible_target_is_reported(products):
     with pytest.raises(pricing.TargetUnreachable):
         pricing.recommend(products, 99, 0.5)
@@ -54,3 +59,42 @@ def test_more_liquidity_never_earns_more(products):
 def test_unreliable_model_freezes_price(products):
     p = pricing.Product(**{**products[0].__dict__, "model": RenewalModel(1.0, -0.2)})
     assert list(pricing.candidate_rates(p, 1.5)) == [p.current_rate]
+
+
+def test_two_products_can_move_together():
+    """λ yöntemi ve tek ürünlük değişiklik bu örnekte %15 düşük katkıda kalıyordu."""
+    pair = [pricing.Product("a", "A", 32, 100, 36, 36, RenewalModel(0, 1)),
+            pricing.Product("b", "B", 181, 10, 35.25, 35.25, RenewalModel(0, 1))]
+    rates, _ = pricing.optimize(pair, 44, 0.25)
+    assert rates == [35.75, 35.25]
+
+
+@pytest.mark.parametrize("sql", [
+    "DELETE FROM upcoming_maturities WHERE product_id = 'varlikli_32'",
+    "DELETE FROM competitor_rates WHERE product_id = 'varlikli_32' AND week = (SELECT MAX(week) FROM deposits)",
+    "DELETE FROM competitor_rates WHERE product_id = 'varlikli_32' AND week = (SELECT MAX(week) FROM deposits) AND bank = 'Banka B'",
+])
+def test_missing_product_stops_pricing(conn, sql):
+    conn.execute(sql)
+    with pytest.raises(DataIncomplete, match="Varlıklı 32 gün"):
+        pricing.load_products(conn)
+
+
+def test_engine_beats_past_rates_at_same_predicted_renewal(conn):
+    weeks = pricing.policy_backtest(conn, synth.TRUE_PARAMS)
+    assert len(weeks) == 13
+    assert all(w["nii_gain_mn"] > 0 and w["renewal_gain_pp"] > 0 for w in weeks)
+
+
+def test_policy_backtest_needs_the_same_weeks(conn):
+    conn.execute("DELETE FROM competitor_rates WHERE product_id = 'kitle_32' AND week = (SELECT MAX(week) FROM deposits)")
+    with pytest.raises(DataIncomplete):
+        pricing.policy_backtest(conn, synth.TRUE_PARAMS)
+
+
+def test_rounding_at_the_limit_does_not_loop_forever():
+    """Hedef ulaşılabilen en yüksek hacme eşitken yuvarlama farkı aramayı kilitliyordu."""
+    for amount in range(100, 200):
+        fixed = [pricing.Product(str(i), str(i), 32, amount + i / 7, 36, 36, RenewalModel(0.1 * i, 0)) for i in range(3)]
+        target = pricing.totals(fixed, [36] * 3)["renewal_pct"]
+        assert pricing.optimize(fixed, target, 1.5)[0] == [36, 36, 36]

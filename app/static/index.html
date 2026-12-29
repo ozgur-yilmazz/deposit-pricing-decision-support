@@ -71,6 +71,7 @@ ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
           <p class="muted">Yıllık net faiz katkısı (mn TL), verilen faize göre</p><div id="curve"></div></div>
       </section>
       <section class="card"><h2>Öneriler sabit kalır, piyasa hareket ederse</h2>
+        <p class="muted" id="stressInfo"></p>
         <div class="scroll"><table id="stress"></table></div></section>
       <section class="card"><div class="row between"><div><h2>Gerekçe</h2>
           <p class="muted">Metindeki her sayı gösterilmeden önce hesap motorunun çıktısıyla karşılaştırılır.</p></div>
@@ -173,9 +174,12 @@ function drawResult() {
     ["Net faiz katkısı, yıllık", nf(a.nii_mn) + " mn TL", "Mevcut faizlerle " + nf(b.nii_mn)],
     ["Yenilenen mevduat", nf(a.volume_mn, 0) + " mn TL", "Mevcut faizlerle " + nf(b.volume_mn, 0)],
     ["Yenileme oranı", pct(a.renewal_pct), "Hedef en az " + pct(r.inputs.target_pct, 0)],
-    ["Ek likiditenin bedeli", pct(r.shadow_price_pct, 2), "Tutulan 1 TL başına yıllık vazgeçilen kazanç"],
+    ["Ek likiditenin yaklaşık bedeli", pct(r.shadow_price_pct, 2), "Tutulan ek 1 TL için yıllık. Faiz 25 bp adımla değiştiğinden gerçekleşen farklı olabilir."],
   ].map(([l, v, s]) => { const d = el("div", null, { className: "card tile" }); d.append(el("span", l, { className: "muted" }), el("b", v), el("span", s, { className: "muted" })); return d; }));
-  $("recTitle").textContent = "Önerilen faizler (öneri " + rec.id + ")";
+  const bp = v => (v > 0 ? "+" : "") + v + " bp", shock = r.inputs.shock_bp;
+  $("recTitle").textContent = "Önerilen faizler (öneri " + rec.id + (shock ? ", piyasa " + bp(shock) + " senaryosu" : "") + ")";
+  $("stressInfo").textContent = (shock ? "Hareketler, seçilen " + bp(shock) + " senaryosunun üzerine eklenir. " : "")
+    + "Rakip faizi, FTP ve zorunlu karşılığa ödenen faiz birlikte aynı miktarda hareket eder.";
   table("lines", ["Ürün", "Vadesi dolan, mn TL", "Rakip ort.", "Mevcut", "Önerilen", "Değişim, puan", "Marj, puan", "Yenileme", "Katkı, mn TL"],
     r.lines.map(x => [x.name + (x.model_reliable ? "" : " (model güvenilmez, sabit)"), nf(x.amount_mn, 0), pct(x.market_rate, 2), pct(x.current_rate, 2),
       pct(x.new_rate, 2), signed(x.change_pp), nf(x.margin_pp, 2), pct(x.renewal_pct), nf(x.nii_mn)]))
@@ -187,12 +191,13 @@ function drawResult() {
     [mark("eski", b.renewal_pct, b.nii_mn, tip(b)), mark("yeni", a.renewal_pct, a.nii_mn, tip(a))], v => pct(v, 0), "Toplam yenileme oranı");
   drawCurve();
   table("stress", ["Piyasa hareketi", "Yenileme", "Yenilenen, mn TL", "Katkı, mn TL"], r.stress.map(s =>
-    [s.move_bp ? (s.move_bp > 0 ? "+" : "") + s.move_bp + " bp" : "Değişim yok", pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
+    [s.move_bp ? bp(s.move_bp) : shock ? "Seçilen senaryo" : "Değişim yok", pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
   drawDecision();
 }
 async function loadAudit() {
   const a = await api("/audit");
   $("chain").textContent = a.chain.valid ? "✓ Zincir sağlam, " + a.chain.count + " kayıt" : "✕ Zincir " + a.chain.broken_at + ". kayıtta bozulmuş";
+  if (a.altered.length) $("chain").textContent += ". ✕ Denetim kaydıyla uyuşmayan öneri: " + a.altered.join(", ");
   table("audit", ["No", "Zaman", "Kişi", "İşlem", "Ayrıntı", "Özet"], a.entries.map(e =>
     [e.seq, new Date(e.ts).toLocaleString("tr-TR"), e.actor, e.action, e.payload.length > 90 ? e.payload.slice(0, 90) + "…" : e.payload, e.hash.slice(0, 12)]));
 }

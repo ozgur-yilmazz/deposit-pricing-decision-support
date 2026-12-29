@@ -1,11 +1,12 @@
-"""Fiyatlama motoru: likidite hedefini tutturan, en yüksek net faiz katkılı faiz seti."""
+"""Fiyatlama motoru: likidite hedefini tutturan faiz setleri içinde en yüksek net faiz katkısını arar."""
 import sqlite3
+from itertools import combinations
 from dataclasses import dataclass
 
 import numpy as np
 
 from . import config
-from .model import RenewalModel, fit_all
+from .model import DataIncomplete, RenewalModel, fit, fit_all, history
 
 
 class TargetUnreachable(Exception):
@@ -28,11 +29,17 @@ class Product:
 def load_products(conn: sqlite3.Connection) -> list[Product]:
     models = fit_all(conn)
     rows = conn.execute(
-        """SELECT p.id, p.name, p.tenor_days, u.amount_mn, l.our_rate, l.market_rate
+        """SELECT p.id, p.name, p.tenor_days, u.amount_mn, l.our_rate, l.market_rate, l.week, l.bank_count
            FROM products p JOIN upcoming_maturities u ON u.product_id = p.id
            JOIN v_latest l ON l.product_id = p.id ORDER BY p.segment, p.tenor_days"""
     ).fetchall()
-    return [Product(*r, models[r["id"]]) for r in rows]
+    # Eksik ürün sessizce düşerse yüzde hedefi daha küçük bir portföye uygulanır.
+    last_week = conn.execute("SELECT MAX(week) FROM deposits").fetchone()[0]
+    banks = conn.execute("SELECT COUNT(DISTINCT bank) FROM competitor_rates").fetchone()[0]
+    ready = {r["id"] for r in rows if r["week"] == last_week and r["bank_count"] == banks}
+    if missing := [p["name"] for pid, p in config.PRODUCTS.items() if pid not in ready]:
+        raise DataIncomplete(f"Son hafta, rakip veya yaklaşan vade verisi eksik: {', '.join(missing)}")
+    return [Product(*tuple(r)[:-2], models[r["id"]]) for r in rows]
 
 
 def unit_margin(tenor: int, rate, shock: float = 0.0):
@@ -55,7 +62,7 @@ def candidate_rates(p: Product, max_change: float) -> np.ndarray:
     """Mevcut faizin çevresinde 25 bp'lik adımlar. Modeli güvenilmez ürün sabit kalır."""
     if not p.model.reliable:
         return np.array([p.current_rate])
-    n = int(round(max_change / config.RATE_STEP))
+    n = int(max_change / config.RATE_STEP + 1e-9)  # sınırı aşmamak için aşağı yuvarlanır
     return p.current_rate + np.arange(-n, n + 1) * config.RATE_STEP
 
 
@@ -64,7 +71,8 @@ def optimize(products: list[Product], target_pct: float, max_change: float, shoc
 
     Ürünleri birbirine bağlayan tek şey toplam hacim hedefidir. Bu yüzden her ürün
     ayrı ayrı "katkı + λ * hacim" değerini en büyütür; hedef tutana kadar λ yükselir.
-    λ, 1 TL ek mevduatı tutmak için vazgeçilen yıllık kazançtır.
+    λ, 1 TL ek mevduatı tutmak için vazgeçilen yıllık kazancın yaklaşık değeridir:
+    faizler 25 bp'lik adımlarla değiştiği için gerçekleşen maliyet farklı olabilir.
     """
     grids = [candidate_rates(p, max_change) for p in products]
     values = [evaluate(p, g, shock) for p, g in zip(products, grids)]
@@ -80,6 +88,7 @@ def optimize(products: list[Product], target_pct: float, max_change: float, shoc
     max_volume = sum(float(vol.max()) for vol, _ in values)
     if max_volume < needed - 1e-9:
         raise TargetUnreachable(max_volume / total * 100)
+    needed = min(needed, max_volume)  # yuvarlama farkı aşağıdaki aramayı sonsuza götürmesin
 
     low, high = 0.0, 0.0
     if volume(choose(0.0)) < needed:
@@ -94,18 +103,23 @@ def optimize(products: list[Product], target_pct: float, max_change: float, shoc
                 low = mid
     picks = choose(high)
 
-    # λ yöntemi ızgarada hedefi biraz aşabilir. Hedefi bozmadan katkıyı artıran
-    # tek ürünlük değişiklik kaldıysa onu da uygula.
+    # λ yöntemi ızgarada hedefi aşabilir. Hedefi bozmadan katkıyı artıran bir veya iki
+    # ürünlük değişiklik kaldıysa uygula (ikiliden biri yerinde kalabilir).
+    # Üç ürünün birlikte değişmesi denenmez: sonuç yaklaşıktır.
     while True:
         slack, best = volume(picks) - needed, None
-        for k, (vol, nii) in enumerate(values):
-            for j in range(len(vol)):
-                gain = float(nii[j] - nii[picks[k]])
-                if gain > 1e-9 and float(vol[picks[k]] - vol[j]) <= slack and (best is None or gain > best[0]):
-                    best = (gain, k, j)
+        for k, m in combinations(range(len(values)), 2):
+            (vol_k, nii_k), (vol_m, nii_m) = values[k], values[m]
+            gain = np.add.outer(nii_k - nii_k[picks[k]], nii_m - nii_m[picks[m]])
+            lost = np.add.outer(vol_k[picks[k]] - vol_k, vol_m[picks[m]] - vol_m)
+            gain[lost > slack] = -np.inf
+            i, j = np.unravel_index(np.argmax(gain), gain.shape)
+            if gain[i, j] > 1e-9 and (best is None or gain[i, j] > best[0]):
+                best = (gain[i, j], k, int(i), m, int(j))
         if best is None:
             break
-        picks[best[1]] = best[2]
+        _, k, i, m, j = best
+        picks[k], picks[m] = i, j
     return [float(g[i]) for g, i in zip(grids, picks)], high
 
 
@@ -160,4 +174,33 @@ def curve(p: Product, max_change: float, shock_bp: int = 0) -> list[dict]:
     for rate in p.current_rate + np.arange(-max_change, max_change + 1e-9, config.RATE_STEP):
         vol, nii = evaluate(p, rate, shock_bp / 100)
         out.append({"rate": float(rate), "renewal_pct": float(vol) / p.amount * 100, "nii_mn": float(nii)})
+    return out
+
+
+def policy_backtest(conn: sqlite3.Connection, true_params: dict, max_change: float = 1.5) -> list[dict]:
+    """Motor, modele gösterilmeyen haftalarda aynı yenilemeyle daha çok kazandırır mıydı?
+
+    Hedef, o haftaki faizlerin tahmini yenilemesidir. Sonuç motorun kendi tahminiyle değil,
+    sentetik verinin bilinen davranışıyla (true_params) ölçülür. FTP bugünkü değerinde tutulur.
+    """
+    weeks = config.HOLDOUT_WEEKS
+    maturing = {(r["week"], r["product_id"]): r["maturing_mn"] for r in conn.execute("SELECT * FROM deposits")}
+    past = {pid: history(conn, pid) for pid in config.PRODUCTS}
+    models = {pid: fit([r["spread"] for r in h[:-weeks]], [r["renewal_rate"] for r in h[:-weeks]])
+              for pid, h in past.items()}
+    if len({tuple(r["week"] for r in h[-weeks:]) for h in past.values()}) > 1:
+        raise DataIncomplete("Ürünlerin son haftaları aynı değil, geriye dönük ölçüm yapılamaz")
+    out = []
+    for i in range(-weeks, 0):
+        def portfolio(by_product):
+            return [Product(pid, config.PRODUCTS[pid]["name"], config.PRODUCTS[pid]["tenor"],
+                            maturing[h[i]["week"], pid], h[i]["our_rate"], h[i]["market_rate"], by_product[pid])
+                    for pid, h in past.items()]
+        products = portfolio(models)
+        current = [p.current_rate for p in products]
+        rates, _ = optimize(products, totals(products, current)["renewal_pct"], max_change)
+        truth = portfolio({pid: RenewalModel(*ab) for pid, ab in true_params.items()})
+        new, old = totals(truth, rates), totals(truth, current)
+        out.append({"week": past[products[0].id][i]["week"], "nii_gain_mn": new["nii_mn"] - old["nii_mn"],
+                    "renewal_gain_pp": new["renewal_pct"] - old["renewal_pct"]})
     return out

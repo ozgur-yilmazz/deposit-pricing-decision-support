@@ -61,7 +61,17 @@ NUMBER = re.compile(r"(%\s*)?([+\-−]?\d+(?:[.,]\d+)*)(?:\s*(puan|mn TL|gün))?
 NUMBER_WORDS = re.compile(
     r"\b(yüzde|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan"
     r"|yüz|bin|milyon|milyar|yarım|buçuk)\b", re.IGNORECASE)
-ACTIONS = {"artırılmalı": 1, "indirilmeli": -1, "sabit kalmalı": 0}
+# Yorum yön veremez, motorun sayısını yalanlayamaz: yön fiilleri, gereklilik ve olumsuzluk.
+# Liste bütün ifadeleri kapsayamaz; asıl güvence, motorun cümlesinin hep başta aynen durmasıdır.
+FORBIDDEN = re.compile(r"\b(?:artır|arttır|yüksel|indir|düşür|azalt|aşağı|yukarı|sabit (?:kal|tut)|gerek|değil|yanlış)"
+                       r"|(?<!te)m(?:alı|eli)(?:dır|dir)?\b|m[ae]z\b")
+# Yorumdaki sayının hemen önünde, atıf yapılan olgunun adı durmalı.
+LABELS = {"new_rate": "önerilen faiz", "current_rate": "mevcut faiz", "market_rate": "rakip ortalaması",
+          "change": "faiz değişimi", "renewal": "beklenen yenileme", "nii": "net faiz katkısı"}
+
+
+def _lower(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
 
 
 def parse_number(raw: str) -> tuple[float, int]:
@@ -73,31 +83,44 @@ def parse_number(raw: str) -> tuple[float, int]:
     return float(raw), decimals
 
 
-def _matches(fact_id: str, fact: dict, value: float, decimals: int, unit: str, signed: bool) -> bool:
-    if fact["unit"] != unit:
-        return False
-    target = fact["value"]
-    # "0,5 puan indirilmeli" doğaldır: değişimde işaretsiz yazım serbest, yönü eylem kelimesi
-    # denetler. Başka her yerde eksi işaretini yutmak zararı gizlemek olur.
-    if fact_id.endswith(".change") and not signed:
-        target = abs(target)
-    return abs(value - target) <= 0.5 * 10 ** -decimals + 1e-6
+def _matches(fact: dict, value: float, decimals: int, unit: str) -> bool:
+    return fact["unit"] == unit and abs(value - fact["value"]) <= 0.5 * 10 ** -decimals + 1e-6
 
 
 def verify(explanation: Explanation, facts: dict[str, dict], result: dict) -> list[str]:
-    """Hata listesi döndürür. Boş liste: metin gösterilebilir."""
+    """Hata listesi döndürür. Boş liste: metin gösterilebilir.
+
+    Kararı, toplamı ve riski anlatan cümleler motordan gelir ve metinde aynen durmalıdır.
+    Yapay zekanın bunlara eklediği yorum ayrıca denetlenir.
+    """
     errors: list[str] = []
     lines = {line["product_id"]: line for line in result["lines"]}
-    covered, cited = set(), set()
+    covered, general = set(), {"Toplam etki": total_sentence(result), "Risk senaryosu": risk_sentence(result)}
 
     for i, claim in enumerate(explanation.claims, start=1):
         unknown = [f for f in claim.fact_ids if f not in facts]
         if unknown:
             errors.append(f"{i}. cümle: olmayan kaynağa atıf ({', '.join(unknown)})")
-        usable = {f: facts[f] for f in claim.fact_ids if f in facts}
-        cited |= usable.keys()
+        if claim.product_id is None:
+            name, comment = "", claim.text
+            for sentence in general.values():
+                comment = comment.replace(sentence, "")
+        elif claim.product_id not in lines:
+            errors.append(f"{i}. cümle: tanımsız ürün '{claim.product_id}'")
+            continue
+        else:
+            covered.add(claim.product_id)
+            name, sentence = lines[claim.product_id]["name"], decision_sentence(lines[claim.product_id])
+            if any(f.split(".")[0] in lines and f.split(".")[0] != claim.product_id for f in claim.fact_ids):
+                errors.append(f"{i}. cümle: başka ürünün sayısına atıf yapıyor")
+            if not claim.text.startswith(sentence):
+                errors.append(f"{i}. cümle: motorun kararı aynen yazılmamış, beklenen: '{sentence}'")
+                continue
+            comment = claim.text.removeprefix(sentence)
+        # Yorumda yalnızca ürünün kendi sayıları geçebilir; toplam ve stres sayıları hazır cümlelerde kalır.
+        usable = {f: facts[f] for f in claim.fact_ids if f in facts and f.split(".")[0] == claim.product_id}
 
-        for match in NUMBER.finditer(claim.text):
+        for match in NUMBER.finditer(comment):
             percent, raw, suffix = match.groups()
             try:
                 value, decimals = parse_number(raw)
@@ -109,37 +132,23 @@ def verify(explanation: Explanation, facts: dict[str, dict], result: dict) -> li
             if unit is None:
                 errors.append(f"{i}. cümle: birimi olmayan sayı '{shown}'")
             elif unit == "gün":
-                allowed = [lines[claim.product_id]["name"]] if claim.product_id in lines else \
-                    [line["name"] for line in lines.values()]
-                if not any(f" {raw} gün" in name for name in allowed):
+                if f" {raw} gün" not in name:
                     errors.append(f"{i}. cümle: yanlış vade '{shown}'")
-            elif not any(_matches(f, x, value, decimals, unit, raw[0] in "+-−") for f, x in usable.items()):
-                errors.append(f"{i}. cümle: '{shown}' atıf yapılan kaynaklarda yok")
-        if word := NUMBER_WORDS.search(claim.text):
+            else:
+                hits = [LABELS[f.split(".")[1]] for f, x in usable.items() if _matches(x, value, decimals, unit)]
+                if not hits:
+                    errors.append(f"{i}. cümle: '{shown}' atıf yapılan kaynaklarda yok")
+                elif not _lower(comment[:match.start()]).rstrip().endswith(tuple(hits)):
+                    errors.append(f"{i}. cümle: '{shown}' sayısının hemen önünde '{hits[0]}' yazmalı")
+        if word := NUMBER_WORDS.search(comment):
             errors.append(f"{i}. cümle: sayı yazıyla yazılmış ('{word.group(0)}'), denetlenemez")
-
-        found = {a for a in ACTIONS if a in claim.text.lower()}
-        if claim.product_id is None:
-            if found:
-                errors.append(f"{i}. cümle: ürün belirtmeden eylem öneriyor")
-        elif claim.product_id not in lines:
-            errors.append(f"{i}. cümle: tanımsız ürün '{claim.product_id}'")
-        else:
-            covered.add(claim.product_id)
-            line = lines[claim.product_id]
-            if line["name"] not in claim.text:
-                errors.append(f"{i}. cümle: metindeki ürün adı '{line['name']}' değil")
-            if any(f.split(".")[0] in lines and f.split(".")[0] != claim.product_id for f in usable):
-                errors.append(f"{i}. cümle: başka ürünün sayısına atıf yapıyor")
-            change = line["change_pp"]
-            expected = next(a for a, sign in ACTIONS.items() if sign == (change > 0) - (change < 0))
-            if found != {expected}:
-                errors.append(f"{i}. cümle: motorun kararı '{expected}', metin bunu söylemiyor")
+        if word := FORBIDDEN.search(_lower(comment)):
+            errors.append(f"{i}. cümle: yorumda yön veya olumsuzluk ifadesi var ('{word.group(0)}')")
 
     if missing := [lines[p]["name"] for p in lines if p not in covered]:
         errors.append(f"Anlatılmayan ürün: {', '.join(missing)}")
-    if not any(f.startswith("stress_") for f in cited):
-        errors.append("Risk senaryosu anlatılmamış")
+    text = " ".join(c.text for c in explanation.claims if c.product_id is None)
+    errors += [f"{name} aynen yazılmamış" for name, sentence in general.items() if sentence not in text]
     return errors
 
 
@@ -155,35 +164,40 @@ def _tr(value: float, decimals: int) -> str:
     return f"{value:,.{decimals}f}".translate(str.maketrans(",.", ".,"))
 
 
+def decision_sentence(x: dict) -> str:
+    change = x["change_pp"]
+    if not change:
+        return f"{x['name']} faizi %{_tr(x['new_rate'], 2)} seviyesinde sabit kalmalı."
+    action = "artırılmalı" if change > 0 else "indirilmeli"
+    return f"{x['name']} faizi {_tr(abs(change), 2)} puan {action} ve %{_tr(x['new_rate'], 2)} olmalı."
+
+
+def total_sentence(result: dict) -> str:
+    new, old = result["total"], result["current_total"]
+    return (f"Öneriyle toplam yenileme %{_tr(new['renewal_pct'], 1)}, yıllık net faiz katkısı {_tr(new['nii_mn'], 1)} mn TL. "
+            f"Mevcut faizlerle bu değerler %{_tr(old['renewal_pct'], 1)} ve {_tr(old['nii_mn'], 1)} mn TL.")
+
+
+def risk_sentence(result: dict) -> str:
+    down = next(s for s in result["stress"] if s["move_bp"] < 0)
+    up = next(s for s in result["stress"] if s["move_bp"] > 0)
+    start = "seçilen senaryodan sonra " if result["inputs"]["shock_bp"] else ""
+    return (f"Risk: {start}piyasa faizi {_tr(abs(down['move_bp']) / 100, 0)} puan düşer ve faizlerimiz değişmezse katkı "
+            f"{_tr(down['nii_mn'], 1)} mn TL olur. Aynı büyüklükte yükselişte yenileme %{_tr(up['renewal_pct'], 1)} olur.")
+
+
 class TemplateProvider:
     """Kural tabanlı metin. Anahtar gerektirmez, yapay zeka başarısız olursa devreye girer."""
     name = "sablon"
 
     def generate(self, facts, result, feedback) -> Explanation:
-        claims = []
-        for x in result["lines"]:
-            pid, change = x["product_id"], x["change_pp"]
-            if change:
-                action = "artırılmalı" if change > 0 else "indirilmeli"
-                head = f"{x['name']} faizi {_tr(abs(change), 2)} puan {action} ve %{_tr(x['new_rate'], 2)} olmalı."
-                ids = [f"{pid}.change", f"{pid}.new_rate"]
-            else:
-                head = f"{x['name']} faizi %{_tr(x['new_rate'], 2)} seviyesinde sabit kalmalı."
-                ids = [f"{pid}.new_rate"]
-            claims.append(Claim(product_id=pid, text=(
-                f"{head} Rakip ortalaması %{_tr(x['market_rate'], 2)}, beklenen yenileme %{_tr(x['renewal_pct'], 1)}."
-            ), fact_ids=ids + [f"{pid}.market_rate", f"{pid}.renewal"]))
-        new, old = result["total"], result["current_total"]
-        claims.append(Claim(product_id=None, text=(
-            f"Öneriyle toplam yenileme %{_tr(new['renewal_pct'], 1)}, yıllık net faiz katkısı {_tr(new['nii_mn'], 1)} mn TL. "
-            f"Mevcut faizlerle bu değerler %{_tr(old['renewal_pct'], 1)} ve {_tr(old['nii_mn'], 1)} mn TL."
-        ), fact_ids=["total.renewal", "total.nii", "current_total.renewal", "current_total.nii"]))
-        down = next(s for s in result["stress"] if s["move_bp"] < 0)
-        up = next(s for s in result["stress"] if s["move_bp"] > 0)
-        claims.append(Claim(product_id=None, text=(
-            f"Risk: piyasa faizi {_tr(abs(down['move_bp']) / 100, 0)} puan düşer ve faizlerimiz değişmezse katkı "
-            f"{_tr(down['nii_mn'], 1)} mn TL olur. Aynı büyüklükte yükselişte yenileme %{_tr(up['renewal_pct'], 1)} olur."
-        ), fact_ids=["stress_down.move", "stress_down.nii", "stress_up.renewal"]))
+        claims = [Claim(product_id=x["product_id"], text=(
+            f"{decision_sentence(x)} Rakip ortalaması %{_tr(x['market_rate'], 2)}, beklenen yenileme %{_tr(x['renewal_pct'], 1)}."
+        ), fact_ids=[f"{x['product_id']}.{f}" for f in ("change", "new_rate", "market_rate", "renewal")]) for x in result["lines"]]
+        claims.append(Claim(product_id=None, text=total_sentence(result),
+                            fact_ids=["total.renewal", "total.nii", "current_total.renewal", "current_total.nii"]))
+        claims.append(Claim(product_id=None, text=risk_sentence(result),
+                            fact_ids=["stress_down.move", "stress_down.nii", "stress_up.renewal"]))
         return Explanation(claims=claims)
 
 
@@ -194,8 +208,8 @@ class FaultyProvider:
     def generate(self, facts, result, feedback) -> Explanation:
         claims = TemplateProvider().generate(facts, result, []).claims
         first, second = claims[0], claims[1]
-        rate = _tr(result["lines"][0]["new_rate"], 2)
-        first.text = first.text.replace(f"%{rate}", f"%{_tr(result['lines'][0]['new_rate'] + 1, 2)}")
+        rate = result["lines"][0]["market_rate"]
+        first.text = first.text.replace(f"ortalaması %{_tr(rate, 2)}", f"ortalaması %{_tr(rate + 1, 2)}")
         swap = {"artırılmalı": "indirilmeli", "indirilmeli": "artırılmalı", "sabit kalmalı": "artırılmalı"}
         for old, new in swap.items():
             if old in second.text:
@@ -208,14 +222,15 @@ SYSTEM_PROMPT = """Bir bankanın bilanço yönetimi ekibi için mevduat fiyatlam
 Faizleri hesap motoru belirledi. Görevin gerekçeyi anlatmak; yeni öneri veya yeni sayı üretme.
 
 Metnin otomatik denetlenir. Kurallar:
-- Her ürün için product_id dolu, tam bir claim yaz. Ürün adını verildiği gibi kullan.
-- Ürün claim'inde faiz değişimine göre tam olarak şu ifadelerden biri geçsin: "artırılmalı", "indirilmeli", "sabit kalmalı".
-- Sonra product_id null olan iki claim yaz: biri toplam etki, biri risk (stress_ olguları).
-- Sayıları yalnızca olgulardan al, rakamla ve birimiyle yaz: %34,50 / 1,25 puan / 60,4 mn TL. Ondalık ayırıcı virgül.
+- Her ürün için product_id dolu, tam bir claim yaz. Claim, hazir_cumleler içindeki karar cümlesiyle aynen başlasın.
+- Sonra product_id null olan iki claim yaz: biri hazır toplam cümlesini, biri hazır risk cümlesini aynen içersin.
+- Hazır cümlenin ardına en fazla iki cümle yorum ekle. Yorumda yön fiili (artır, indir, düşür, yüksel, sabit kal), gereklilik ("-malı", "gerekir") ve olumsuzluk ("değil", "olamaz") kullanma.
+- Genel claim'lerin yorumunda sayı kullanma. Ürün yorumunda yalnızca o ürünün olgularını kullan.
+- Sayıyı rakamla ve birimiyle yaz: %34,50 / 1,25 puan / 60,4 mn TL. Ondalık ayırıcı virgül, eksi değer eksi işaretiyle.
+- Sayının hemen önünde adı aynen dursun: önerilen faiz, mevcut faiz, rakip ortalaması, faiz değişimi, beklenen yenileme, net faiz katkısı.
 - Hesap yapma. Fark veya oran gerekiyorsa ve olgularda yoksa yazma.
-- Eksi değeri eksi işaretiyle yaz.
 - Kullandığın her sayının olgu kimliğini fact_ids listesine ekle.
-- Neden sonuç kur: rakip faizine göre konum, beklenen yenileme, katkı. Claim başına en fazla iki cümle."""
+- Neden sonuç kur: rakip faizine göre konum, beklenen yenileme, katkı."""
 
 
 class ClaudeProvider:
@@ -231,6 +246,8 @@ class ClaudeProvider:
         payload = {
             "urunler": [{"product_id": x["product_id"], "ad": x["name"]} for x in result["lines"]],
             "hedef": result["inputs"], "olgular": facts,
+            "hazir_cumleler": {**{x["product_id"]: decision_sentence(x) for x in result["lines"]},
+                               "toplam": total_sentence(result), "risk": risk_sentence(result)},
         }
         if feedback:
             payload["onceki_denemenin_hatalari"] = feedback

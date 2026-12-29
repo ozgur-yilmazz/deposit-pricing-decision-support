@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 
 from app import ingest, model, synth
@@ -27,6 +29,29 @@ def test_failed_load_leaves_old_data(conn, tmp_path):
     assert dump(conn) == before
 
 
+def test_missing_column_stops_the_load(conn, raw, tmp_path):
+    """Sütun adı değişmişse satırlar karantinaya alınmaz: tablo boşalır, eski veri kaybolurdu."""
+    before = dump(conn)
+    shutil.copytree(raw, tmp_path / "raw")
+    path = tmp_path / "raw" / "upcoming_maturities.csv"
+    path.write_text(path.read_text(encoding="utf-8").replace("amount_mn", "tutar"), encoding="utf-8")
+    with pytest.raises(KeyError):
+        ingest.load(conn, tmp_path / "raw")
+    assert dump(conn) == before
+
+
+@pytest.mark.parametrize("name,line,reason", [
+    ("upcoming_maturities", "kitle_32,12,5", "fazladan alan"),
+    ("competitor_rates", "2026-12-21,   ,kitle_32,34", "banka adı boş"),
+])
+def test_malformed_rows_are_quarantined(conn, raw, tmp_path, name, line, reason):
+    shutil.copytree(raw, tmp_path / "raw")
+    with (tmp_path / "raw" / f"{name}.csv").open("a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    ingest.load(conn, tmp_path / "raw")
+    assert reason in [r["reason"] for r in conn.execute("SELECT reason FROM quarantine")]
+
+
 def test_model_recovers_known_parameters(conn):
     for pid, m in model.fit_all(conn).items():
         a, b = synth.TRUE_PARAMS[pid]
@@ -36,3 +61,22 @@ def test_model_recovers_known_parameters(conn):
 
 def test_model_beats_naive_on_unseen_weeks(conn):
     assert all(b["model_error_pp"] < b["naive_error_pp"] for b in model.backtest(conn))
+
+
+def test_constant_spread_gives_unreliable_model_not_crash():
+    m = model.fit([0.3] * 4, [0.60, 0.65, 0.70, 0.75])
+    assert not m.reliable and m.predict(0.3) == pytest.approx(0.675)
+
+
+@pytest.mark.parametrize("spread,renewal", [([-1, 1], [0, 1]), ([1 - 2**-27, 1 + 2**-27], [0.4, 0.6])])
+def test_fit_without_a_solution_is_unreliable(spread, renewal):
+    assert not model.fit(spread, renewal).reliable
+
+
+def test_empty_file_keeps_old_data(conn, raw, tmp_path):
+    before = dump(conn)
+    shutil.copytree(raw, tmp_path / "raw")
+    (tmp_path / "raw" / "deposits.csv").write_text("week,product_id,our_rate,maturing_mn,renewed_mn\n")
+    with pytest.raises(ValueError, match="geçerli satır yok"):
+        ingest.load(conn, tmp_path / "raw")
+    assert dump(conn) == before

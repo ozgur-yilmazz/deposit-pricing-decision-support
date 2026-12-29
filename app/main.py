@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import config, db, explain, model, pricing, security
@@ -66,6 +66,11 @@ async def security_headers(request, call_next):
     return response
 
 
+@app.exception_handler(model.DataIncomplete)
+def data_incomplete(request, err):
+    return JSONResponse({"detail": str(err)}, status_code=503)
+
+
 @app.get("/", include_in_schema=False)
 def page():
     return FileResponse(PAGE)
@@ -99,13 +104,14 @@ def create_recommendation(body: ScenarioIn, conn: Conn, user: User):
         raise HTTPException(422, str(err))
     result["frontier"] = pricing.frontier(products, body.max_change, body.shock_bp)
     result["curves"] = {p.id: pricing.curve(p, body.max_change, body.shock_bp) for p in products}
+    stored = json.dumps(result)
     with security.transaction(conn):
         rec_id = conn.execute(
             "INSERT INTO recommendations (created_at, created_by, result) VALUES (?, ?, ?)",
-            (security.now(), user["name"], json.dumps(result)),
+            (security.now(), user["name"], stored),
         ).lastrowid
         security.audit(conn, user["name"], "oneri_olusturuldu", {
-            "id": rec_id, "girdi": result["inputs"],
+            "id": rec_id, "girdi": result["inputs"], "sonuc_ozeti": security.result_hash(stored),
             "faizler": {x["product_id"]: x["new_rate"] for x in result["lines"]},
         })
     return {"id": rec_id, "status": "bekliyor", "created_by": user["name"], "result": result}
@@ -150,6 +156,8 @@ def decide(rec_id: int, body: DecisionIn, conn: Conn, user: User):
             raise HTTPException(403, "Öneriyi hazırlayan kişi onaylayamaz")
         if rec["status"] != "bekliyor":
             raise HTTPException(409, "Bu öneri için karar zaten verilmiş")
+        if not security.verify_chain(conn)["valid"] or rec_id in security.altered_recommendations(conn):
+            raise HTTPException(409, "Denetim kaydı bozulmuş veya öneri bu kayıtla uyuşmuyor")
         conn.execute("UPDATE recommendations SET status = ? WHERE id = ?", (body.decision, rec_id))
         security.audit(conn, user["name"], f"oneri_{body.decision}", {"id": rec_id, "not": body.note})
     return {"id": rec_id, "status": body.decision}
@@ -158,4 +166,4 @@ def decide(rec_id: int, body: DecisionIn, conn: Conn, user: User):
 @app.get("/api/audit")
 def audit_trail(conn: Conn, user: User):
     rows = conn.execute("SELECT seq, ts, actor, action, payload, hash FROM audit_log ORDER BY seq DESC LIMIT 50")
-    return {"chain": security.verify_chain(conn), "entries": [dict(r) for r in rows]}
+    return {"chain": security.verify_chain(conn), "altered": security.altered_recommendations(conn), "entries": [dict(r) for r in rows]}
