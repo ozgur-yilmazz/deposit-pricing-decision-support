@@ -1,0 +1,92 @@
+"""Veri hattı: CSV -> doğrulama -> SQLite. Tekrar çalıştırmak sonucu değiştirmez."""
+import csv
+import json
+import math
+import sqlite3
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+from . import config
+
+SOURCES = ("deposits", "competitor_rates", "upcoming_maturities")
+
+
+def _number(row: dict, field: str, low: float, high: float) -> float:
+    try:
+        value = float(row[field])
+    except (TypeError, ValueError):
+        raise ValueError(f"{field} sayı değil veya boş")
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError(f"{field} aralık dışında: {value:g}")
+    return value
+
+
+def _product(row: dict) -> str:
+    if row["product_id"] not in config.PRODUCTS:
+        raise ValueError(f"tanımsız ürün: {row['product_id']}")
+    return row["product_id"]
+
+
+def _week(row: dict) -> str:
+    try:
+        return date.fromisoformat(row["week"]).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError("week geçerli bir tarih değil")
+
+
+def _deposit(row: dict) -> tuple:
+    maturing = _number(row, "maturing_mn", 0.01, 1e6)
+    renewed = _number(row, "renewed_mn", 0, 1e6)
+    if renewed > maturing:
+        raise ValueError("yenilenen tutar vadesi dolan tutardan büyük")
+    return _week(row), _product(row), _number(row, "our_rate", 1, 100), maturing, renewed
+
+
+def _competitor(row: dict) -> tuple:
+    if not row["bank"]:
+        raise ValueError("banka adı boş")
+    return _week(row), row["bank"], _product(row), _number(row, "rate", 1, 100)
+
+
+def _upcoming(row: dict) -> tuple:
+    return _product(row), _number(row, "amount_mn", 0.01, 1e6)
+
+
+# kaynak -> (satır doğrulayıcı, birincil anahtarın sütun sayısı)
+RULES: dict[str, tuple[Callable[[dict], tuple], int]] = {
+    "deposits": (_deposit, 2), "competitor_rates": (_competitor, 3), "upcoming_maturities": (_upcoming, 1),
+}
+
+
+def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
+    """Üç dosyayı tek işlemde yükler: biri hata verirse hiçbiri değişmez."""
+    summary = {}
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for source in SOURCES:
+            validate, key_len = RULES[source]
+            good, bad, seen = [], [], set()
+            with (folder / f"{source}.csv").open(encoding="utf-8", newline="") as f:
+                for row_no, row in enumerate(csv.DictReader(f), start=2):  # 1. satır başlık
+                    try:
+                        record = validate(row)
+                        if record[:key_len] in seen:
+                            raise ValueError("tekrar eden satır")
+                        seen.add(record[:key_len])
+                        good.append(record)
+                    except ValueError as err:
+                        bad.append((source, row_no, str(err), json.dumps(row, ensure_ascii=False)))
+            # source sabit listeden gelir, kullanıcı girdisi değildir.
+            conn.execute(f"DELETE FROM {source}")
+            conn.execute("DELETE FROM quarantine WHERE source = ?", (source,))
+            if good:
+                marks = ",".join("?" * len(good[0]))
+                conn.executemany(f"INSERT INTO {source} VALUES ({marks})", good)
+            conn.executemany("INSERT INTO quarantine VALUES (?, ?, ?, ?)", bad)
+            summary[source] = {"yuklenen": len(good), "karantina": len(bad)}
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return summary

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mevduat Fiyatlama Karar Destek</title>
+<style>
+:root { color-scheme: light; --page:#f6f6f5; --card:#fff; --ink:#191919; --ink2:#666; --line:#e4e4e2;
+  --s1:#257de0; --s2:#f47230; --good:#0aac23; --bad:#dc3c3d; --soft:#eef4fc; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#111; --card:#191919; --ink:#efefef;
+  --ink2:#9c9c9c; --line:#333; --s1:#338ced; --s2:#e76624; --soft:#1c2733; } }
+* { box-sizing:border-box } [hidden] { display:none !important }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
+main { max-width:1120px; margin:auto; padding:24px 16px 64px; display:grid; gap:16px }
+h1 { font-size:22px; margin:0 } h2 { font-size:16px; margin:0 0 4px }
+p { margin:0 } .muted { color:var(--ink2); font-size:13px }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; min-width:0 }
+.row { display:flex; flex-wrap:wrap; gap:12px; align-items:end } .between { justify-content:space-between }
+.grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+@media (max-width:800px) { .grid2 { grid-template-columns:minmax(0,1fr) } .tiles { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+.stack { display:grid; gap:16px }
+.tile b { display:block; font-size:26px; font-weight:600; line-height:1.3 }
+label { display:grid; gap:4px; font-size:13px; color:var(--ink2) }
+input,select,button { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:7px 10px; max-width:100% }
+button { cursor:pointer } button.main { background:#2370cd; border-color:#2370cd; color:#fff }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:2px solid var(--s1); outline-offset:2px }
+.scroll { overflow-x:auto } table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums }
+th,td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap }
+th { font-size:12px; font-weight:500; color:var(--ink2) } th:first-child,td:first-child,.left th,.left td { text-align:left }
+.wrap td { white-space:normal } tbody tr.pick { cursor:pointer } tr.sel { background:var(--soft) }
+svg { display:block; width:100%; height:auto; overflow:visible } svg text { fill:var(--ink2); font-size:12px }
+.tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--card); padding:6px 9px; border-radius:6px; font-size:12px; white-space:pre-line; z-index:9 }
+ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
+.note { border:1px solid var(--line); border-left:4px solid var(--good); border-radius:6px; padding:8px 12px; margin-top:12px }
+.note.bad { border-left-color:var(--bad) } #error:empty { display:none }
+</style>
+</head>
+<body>
+<main>
+  <header class="row between">
+    <div><h1>Mevduat fiyatlama karar destek</h1>
+      <p class="muted">Sentetik veriyle çalışan gösterim. Gerçek banka verisi içermez.</p></div>
+    <p class="muted" id="who"></p>
+  </header>
+  <p id="error" class="note bad" role="alert"></p>
+
+  <form class="card row" id="login">
+    <label>Erişim anahtarı<input id="key" type="password" autocomplete="off" required size="44"></label>
+    <button class="main">Giriş yap</button>
+  </form>
+
+  <div id="app" class="stack" hidden>
+    <form class="card row" id="scenario">
+      <label>En az yenileme hedefi (%)<input id="target" type="number" min="0" max="100" step="1" value="70" required></label>
+      <label>En fazla faiz değişimi (puan)<input id="change" type="number" min="0" max="3" step="0.25" value="1.5" required></label>
+      <label>Piyasa faizi senaryosu<select id="shock"><option value="-250">250 bp düşüş</option><option value="0" selected>Değişim yok</option><option value="250">250 bp artış</option></select></label>
+      <button class="main" id="run">Öneri hesapla</button>
+    </form>
+
+    <div id="result" class="stack" hidden>
+      <section class="tiles" id="tiles"></section>
+      <section class="card"><h2 id="recTitle"></h2>
+        <p class="muted">Önümüzdeki hafta vadesi dolacak mevduat için. Satıra tıklayınca aşağıdaki eğri değişir.</p>
+        <div class="scroll"><table id="lines"></table></div></section>
+      <section class="grid2">
+        <div class="card"><h2>Likidite arttıkça kazanç nasıl değişiyor?</h2>
+          <p class="muted">Yıllık net faiz katkısı (mn TL), toplam yenileme oranına göre</p><div id="frontier"></div></div>
+        <div class="card"><h2 id="curveTitle"></h2>
+          <p class="muted">Yıllık net faiz katkısı (mn TL), verilen faize göre</p><div id="curve"></div></div>
+      </section>
+      <section class="card"><h2>Öneriler sabit kalır, piyasa hareket ederse</h2>
+        <div class="scroll"><table id="stress"></table></div></section>
+      <section class="card"><div class="row between"><div><h2>Gerekçe</h2>
+          <p class="muted">Metindeki her sayı gösterilmeden önce hesap motorunun çıktısıyla karşılaştırılır.</p></div>
+          <div class="row"><label>Metni yazan<select id="provider"></select></label><button id="explain">Gerekçe üret</button></div></div>
+        <div id="explanation"></div></section>
+      <section class="card"><h2>Karar</h2><p class="muted" id="decisionInfo"></p>
+        <form class="row" id="decision"><label>Gerekçe notu<input id="note" minlength="5" maxlength="500" required size="44"></label>
+          <button class="main" value="onaylandi">Onayla</button><button value="reddedildi">Reddet</button></form></section>
+    </div>
+
+    <section class="grid2">
+      <div class="card"><h2>Model ne kadar isabetli?</h2><p class="muted">Modele gösterilmeyen son 13 haftada ortalama hata (yüzde puan)</p>
+        <div class="scroll"><table id="backtest"></table></div></div>
+      <div class="card"><h2>Veri kalitesi</h2><p class="muted" id="dataInfo"></p>
+        <div class="scroll"><table id="quarantine" class="left wrap"></table></div></div>
+    </section>
+    <section class="card"><h2>Denetim kaydı</h2><p class="muted" id="chain"></p>
+      <div class="scroll"><table id="audit" class="left"></table></div></section>
+  </div>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const nf = (v, d = 1) => v.toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1) => (v < 0 ? "-%" : "%") + nf(Math.abs(v), d);
+const signed = (v, d = 2) => (v > 0 ? "+" : "") + nf(v, d);
+let key = "", user = null, rec = null, selected = null;
+
+// Sunucudan gelen her metin textContent ile yazılır; HTML olarak yorumlanmaz.
+function el(tag, text, props = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; return Object.assign(e, props); }
+function table(target, head, rows) {
+  const tr = el("tr"); head.forEach(h => tr.append(el("th", h, { scope: "col" })));
+  const thead = el("thead"), body = el("tbody"); thead.append(tr);
+  rows.forEach(r => { const t = el("tr"); r.forEach(c => t.append(el("td", c))); body.append(t); });
+  $(target).replaceChildren(thead, body); return [...body.children];
+}
+async function api(path, body) {
+  const res = await fetch("/api" + path, { method: body ? "POST" : "GET",
+    headers: { "X-API-Key": key, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "Girdi geçersiz veya sunucu hatası (" + res.status + ")");
+  return data;
+}
+async function guard(button, work) {
+  $("error").textContent = ""; if (button) button.disabled = true;
+  try { await work(); } catch (e) { $("error").textContent = e.message; $("error").scrollIntoView({ block: "nearest" }); }
+  finally { if (button) button.disabled = false; }
+}
+
+/* --- Grafik: tek seri çizgi, işaretli noktalar, üzerine gelince değer --- */
+function chart(target, pts, marks, fx, xName) {
+  const W = 480, H = 250, L = 44, R = 16, T = 18, B = 40, ns = "http://www.w3.org/2000/svg";
+  const s = (t, a, text) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; return e; };
+  const all = [...pts, ...marks], xs = all.map(p => p.x), ys = all.map(p => p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), pad = (Math.max(...ys) - Math.min(...ys)) * .15 || 1;
+  const y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const X = v => L + (v - x0) / (x1 - x0 || 1) * (W - L - R), Y = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": xName + " grafiği; değerler tabloda da var" });
+  for (let i = 0; i < 4; i++) { const v = y0 + (y1 - y0) * i / 3;
+    svg.append(s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--line)" }), s("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }, nf(v))); }
+  for (let i = 0; i < 4; i++) { const v = x0 + (x1 - x0) * i / 3; svg.append(s("text", { x: X(v), y: H - B + 18, "text-anchor": "middle" }, fx(v))); }
+  svg.append(s("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle" }, xName),
+    s("path", { d: "M" + pts.map(p => X(p.x) + " " + Y(p.y)).join("L"), fill: "none", stroke: "var(--s1)", "stroke-width": 2 }));
+  marks.forEach(m => svg.append(s("circle", { cx: X(m.x), cy: Y(m.y), r: 6, fill: m.color, stroke: "var(--card)", "stroke-width": 2 })));
+  const cross = s("line", { y1: T, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", visibility: "hidden" }); svg.append(cross);
+  svg.onpointermove = e => { const box = svg.getBoundingClientRect(), mx = (e.clientX - box.left) / box.width * W;
+    const p = all.reduce((a, b) => Math.abs(X(b.x) - mx) < Math.abs(X(a.x) - mx) ? b : a);
+    cross.setAttribute("x1", X(p.x)); cross.setAttribute("x2", X(p.x)); cross.setAttribute("visibility", "visible");
+    const tip = $("tip"); tip.hidden = false; tip.textContent = p.tip;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px"; };
+  svg.onpointerleave = () => { $("tip").hidden = true; cross.setAttribute("visibility", "hidden"); };
+  const legend = el("div", null, { className: "row muted" });
+  marks.forEach(m => { const i = el("span"), dot = el("span", "● "); dot.style.color = m.color; i.append(dot, m.name); legend.append(i); });
+  $(target).replaceChildren(svg, legend);
+}
+const MARK = { yeni: ["Öneri", "var(--s1)"], eski: ["Mevcut faizler", "var(--s2)"] };
+const mark = (kind, x, y, tip) => ({ x, y, name: MARK[kind][0], color: MARK[kind][1], tip: MARK[kind][0] + "\n" + tip });
+
+function drawCurve() {
+  const x = rec.result.lines.find(l => l.product_id === selected), pts = rec.result.curves[selected];
+  const tip = p => `Faiz ${pct(p.rate, 2)}\nKatkı ${nf(p.nii_mn)} mn TL\nYenileme ${pct(p.renewal_pct)}`;
+  $("curveTitle").textContent = x.name + ": hangi faiz ne kazandırıyor?";
+  chart("curve", pts.map(p => ({ x: p.rate, y: p.nii_mn, tip: tip(p) })), [
+    mark("eski", x.current_rate, x.current_nii_mn, tip({ rate: x.current_rate, nii_mn: x.current_nii_mn, renewal_pct: x.current_renewal_pct })),
+    mark("yeni", x.new_rate, x.nii_mn, tip({ rate: x.new_rate, nii_mn: x.nii_mn, renewal_pct: x.renewal_pct }))], v => pct(v, 2), "Verilen faiz");
+  [...$("lines").tBodies[0].children].forEach(t => t.classList.toggle("sel", t.dataset.id === selected));
+}
+function drawDecision() {
+  const open = rec.status === "bekliyor", can = open && user.role === "onaylayan";
+  $("decisionInfo").textContent = !open ? "Bu öneri " + (rec.status === "onaylandi" ? "onaylandı." : "reddedildi.")
+    : can ? "Hazırlayan: " + rec.created_by + ". Kararın notunla birlikte denetim kaydına yazılır."
+    : "Onay bekliyor. Öneriyi hazırlayan kişi onaylayamaz; onaylayan rolündeki biri giriş yapmalı.";
+  $("decision").hidden = !can;
+}
+function drawResult() {
+  const r = rec.result, a = r.total, b = r.current_total;
+  $("result").hidden = false; $("explanation").replaceChildren();
+  $("tiles").replaceChildren(...[
+    ["Net faiz katkısı, yıllık", nf(a.nii_mn) + " mn TL", "Mevcut faizlerle " + nf(b.nii_mn)],
+    ["Yenilenen mevduat", nf(a.volume_mn, 0) + " mn TL", "Mevcut faizlerle " + nf(b.volume_mn, 0)],
+    ["Yenileme oranı", pct(a.renewal_pct), "Hedef en az " + pct(r.inputs.target_pct, 0)],
+    ["Ek likiditenin bedeli", pct(r.shadow_price_pct, 2), "Tutulan 1 TL başına yıllık vazgeçilen kazanç"],
+  ].map(([l, v, s]) => { const d = el("div", null, { className: "card tile" }); d.append(el("span", l, { className: "muted" }), el("b", v), el("span", s, { className: "muted" })); return d; }));
+  $("recTitle").textContent = "Önerilen faizler (öneri " + rec.id + ")";
+  table("lines", ["Ürün", "Vadesi dolan, mn TL", "Rakip ort.", "Mevcut", "Önerilen", "Değişim, puan", "Marj, puan", "Yenileme", "Katkı, mn TL"],
+    r.lines.map(x => [x.name + (x.model_reliable ? "" : " (model güvenilmez, sabit)"), nf(x.amount_mn, 0), pct(x.market_rate, 2), pct(x.current_rate, 2),
+      pct(x.new_rate, 2), signed(x.change_pp), nf(x.margin_pp, 2), pct(x.renewal_pct), nf(x.nii_mn)]))
+    .forEach((t, i) => { const id = r.lines[i].product_id, go = () => { selected = id; drawCurve(); };
+      t.className = "pick"; t.dataset.id = id; t.tabIndex = 0; t.onclick = go; t.onkeydown = e => { if (e.key === "Enter") go(); }; });
+  selected = r.lines.some(x => x.product_id === selected) ? selected : r.lines[0].product_id;
+  const tip = p => `Yenileme ${pct(p.renewal_pct)}\nKatkı ${nf(p.nii_mn)} mn TL`;
+  chart("frontier", r.frontier.map(p => ({ x: p.renewal_pct, y: p.nii_mn, tip: tip(p) })),
+    [mark("eski", b.renewal_pct, b.nii_mn, tip(b)), mark("yeni", a.renewal_pct, a.nii_mn, tip(a))], v => pct(v, 0), "Toplam yenileme oranı");
+  drawCurve();
+  table("stress", ["Piyasa hareketi", "Yenileme", "Yenilenen, mn TL", "Katkı, mn TL"], r.stress.map(s =>
+    [s.move_bp ? (s.move_bp > 0 ? "+" : "") + s.move_bp + " bp" : "Değişim yok", pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
+  drawDecision();
+}
+async function loadAudit() {
+  const a = await api("/audit");
+  $("chain").textContent = a.chain.valid ? "✓ Zincir sağlam, " + a.chain.count + " kayıt" : "✕ Zincir " + a.chain.broken_at + ". kayıtta bozulmuş";
+  table("audit", ["No", "Zaman", "Kişi", "İşlem", "Ayrıntı", "Özet"], a.entries.map(e =>
+    [e.seq, new Date(e.ts).toLocaleString("tr-TR"), e.actor, e.action, e.payload.length > 90 ? e.payload.slice(0, 90) + "…" : e.payload, e.hash.slice(0, 12)]));
+}
+
+$("login").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {
+  key = $("key").value.trim(); const o = await api("/overview"); user = o.user;
+  $("login").hidden = true; $("app").hidden = false; $("key").value = "";
+  $("who").textContent = user.name + " (" + user.role + ")"; $("scenario").hidden = user.role !== "analist";
+  const names = { sablon: "Şablon", claude: "Claude", hatali_ornek: "Hatalı örnek (gösterim)" };
+  $("provider").replaceChildren(...o.providers.map(p => el("option", names[p], { value: p })));
+  table("backtest", ["Ürün", "Model", "Geçmiş ortalama", "Faiz duyarlılığı"], o.backtest.map(b => [b.name, nf(b.model_error_pp), nf(b.naive_error_pp), nf(b.sensitivity, 2)]));
+  $("dataInfo").textContent = nf(o.row_count, 0) + " satır yüklendi, " + o.quarantine.length + " satır karantinada. Son hafta: " + new Date(o.last_week).toLocaleDateString("tr-TR");
+  table("quarantine", ["Dosya", "Satır", "Sebep"], o.quarantine.map(q => [q.source, q.row_no, q.reason]));
+  rec = await api("/recommendations/latest"); if (rec) drawResult(); await loadAudit(); }); };
+$("scenario").onsubmit = e => { e.preventDefault(); guard($("run"), async () => {
+  rec = await api("/recommendations", { target_pct: +$("target").value, max_change: +$("change").value, shock_bp: +$("shock").value });
+  drawResult(); await loadAudit(); }); };
+$("explain").onclick = () => guard($("explain"), async () => {
+  const id = rec.id, out = await api(`/recommendations/${id}/explanation`, { provider: $("provider").value });
+  if (rec.id !== id) return;
+  const nodes = [];
+  out.attempts.filter(a => a.errors.length).forEach((a, i) => { const d = el("div", null, { className: "note bad" }), ul = el("ul");
+    a.errors.forEach(x => ul.append(el("li", x))); d.append(el("b", "✕ " + (i + 1) + ". deneme reddedildi"), ul); nodes.push(d); });
+  const ok = el("div", null, { className: "note" }), ul = el("ul"); out.claims.forEach(c => ul.append(el("li", c.text)));
+  ok.append(el("b", out.fallback ? "✓ Yerine denetimden geçen şablon metni gösteriliyor" : "✓ Denetimden geçti"), ul); nodes.push(ok);
+  $("explanation").replaceChildren(...nodes); await loadAudit(); });
+$("decision").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {
+  const d = await api(`/recommendations/${rec.id}/decision`, { decision: e.submitter.value, note: $("note").value });
+  rec.status = d.status; $("note").value = ""; drawDecision(); await loadAudit(); }); };
+</script>
+</body>
+</html>
