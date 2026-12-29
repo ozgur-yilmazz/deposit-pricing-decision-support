@@ -1,15 +1,18 @@
-"""Veri hattı: CSV -> doğrulama -> SQLite. Tekrar çalıştırmak sonucu değiştirmez."""
+"""Veri hattı: CSV -> doğrulama -> SQLite. Tekrar çalıştırmak sonucu değiştirmez.
+
+Üç dosya kurum içi (sentetik), biri dış kaynaktan (TCMB politika faizi) gelir.
+"""
 import csv
 import json
 import math
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
 from . import config
 
-SOURCES = ("deposits", "competitor_rates", "upcoming_maturities")
+SOURCES = ("deposits", "competitor_rates", "upcoming_maturities", "policy_rates")
 
 
 def _number(row: dict, field: str, low: float, high: float) -> float:
@@ -54,21 +57,37 @@ def _upcoming(row: dict) -> tuple:
     return _product(row), _number(row, "amount_mn", 0.01, 1e6)
 
 
+def _policy(row: dict) -> tuple:
+    """TCMB'nin kendi biçimi: gün.ay.yıl ve "Borç Verme" sütunu."""
+    try:
+        effective = datetime.strptime(row["Tarih"] or "", "%d.%m.%Y").date().isoformat()
+    except ValueError:
+        raise ValueError("Tarih gün.ay.yıl biçiminde değil")
+    return effective, _number(row, "Borç Verme", 1, 100)
+
+
+def read_policy_file() -> list[tuple]:
+    with config.POLICY_FILE.open(encoding="utf-8", newline="") as f:
+        return [_policy(row) for row in csv.DictReader(f)]
+
+
 # kaynak -> (satır doğrulayıcı, birincil anahtarın sütun sayısı)
 RULES: dict[str, tuple[Callable[[dict], tuple], int]] = {
     "deposits": (_deposit, 2), "competitor_rates": (_competitor, 3), "upcoming_maturities": (_upcoming, 1),
+    "policy_rates": (_policy, 1),
 }
 
 
 def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
-    """Üç dosyayı tek işlemde yükler: biri hata verirse hiçbiri değişmez."""
+    """Bütün dosyaları tek işlemde yükler: biri hata verirse hiçbiri değişmez."""
     summary = {}
     conn.execute("BEGIN IMMEDIATE")
     try:
         for source in SOURCES:
             validate, key_len = RULES[source]
             good, bad, seen = [], [], set()
-            with (folder / f"{source}.csv").open(encoding="utf-8", newline="") as f:
+            path = config.POLICY_FILE if source == "policy_rates" else folder / f"{source}.csv"
+            with path.open(encoding="utf-8", newline="") as f:
                 for row_no, row in enumerate(csv.DictReader(f), start=2):  # 1. satır başlık
                     try:
                         if None in row:  # ondalık virgül "12,5" iki alana bölünür
@@ -82,6 +101,9 @@ def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
                         bad.append((source, row_no, str(err), json.dumps(row, ensure_ascii=False)))
             if not good:
                 raise ValueError(f"{source}: geçerli satır yok, eski veri korunur")
+            # Eksik bir faiz kararı, eski faizin sessizce kullanılması demektir: karantina yetmez.
+            if source == "policy_rates" and bad:
+                raise ValueError(f"policy_rates: {bad[0][1]}. satır bozuk ({bad[0][2]}), eski veri korunur")
             # source sabit listeden gelir, kullanıcı girdisi değildir.
             conn.execute(f"DELETE FROM {source}")
             conn.execute("DELETE FROM quarantine WHERE source = ?", (source,))

@@ -13,7 +13,7 @@ def products(conn):
 
 def test_margin_by_hand():
     # 32 gün: 0,83 * 38 + 0,17 * 30 - 34 = 2,64 puan
-    assert pricing.unit_margin(32, 34.0) == pytest.approx(2.64)
+    assert pricing.unit_margin(32, 36.0, 34.0) == pytest.approx(2.64)
 
 
 @pytest.mark.parametrize("target", [57, 60, 65, 70, 75, 80, 84])
@@ -63,8 +63,8 @@ def test_unreliable_model_freezes_price(products):
 
 def test_two_products_can_move_together():
     """λ yöntemi ve tek ürünlük değişiklik bu örnekte %15 düşük katkıda kalıyordu."""
-    pair = [pricing.Product("a", "A", 32, 100, 36, 36, RenewalModel(0, 1)),
-            pricing.Product("b", "B", 181, 10, 35.25, 35.25, RenewalModel(0, 1))]
+    pair = [pricing.Product("a", "A", 32, 100, 36, 36, 36, RenewalModel(0, 1)),
+            pricing.Product("b", "B", 181, 10, 35.25, 35.25, 36, RenewalModel(0, 1))]
     rates, _ = pricing.optimize(pair, 44, 0.25)
     assert rates == [35.75, 35.25]
 
@@ -95,6 +95,21 @@ def test_policy_backtest_needs_the_same_weeks(conn):
 def test_rounding_at_the_limit_does_not_loop_forever():
     """Hedef ulaşılabilen en yüksek hacme eşitken yuvarlama farkı aramayı kilitliyordu."""
     for amount in range(100, 200):
-        fixed = [pricing.Product(str(i), str(i), 32, amount + i / 7, 36, 36, RenewalModel(0.1 * i, 0)) for i in range(3)]
+        fixed = [pricing.Product(str(i), str(i), 32, amount + i / 7, 36, 36, 36, RenewalModel(0.1 * i, 0)) for i in range(3)]
         target = pricing.totals(fixed, [36] * 3)["renewal_pct"]
         assert pricing.optimize(fixed, target, 1.5)[0] == [36, 36, 36]
+
+
+def test_missing_policy_rate_stops_pricing(conn):
+    conn.execute("DELETE FROM policy_rates")
+    with pytest.raises(DataIncomplete, match="politika faizi"):
+        pricing.load_products(conn)
+
+
+def test_policy_rate_reaches_the_margin(conn):
+    before = pricing.recommend(pricing.load_products(conn), 40, 0)
+    conn.execute("INSERT INTO policy_rates VALUES ('2026-12-11', 35)")
+    after = pricing.recommend(pricing.load_products(conn), 40, 0)
+    assert after["inputs"]["policy_rate"] == 35
+    # 32 gün, %17 karşılık: politika faizindeki 1 puan marjı 0,83 puan değiştirir
+    assert before["lines"][0]["margin_pp"] - after["lines"][0]["margin_pp"] == pytest.approx(0.83)

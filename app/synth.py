@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import config
+from .ingest import read_policy_file
 
 # (sabit, faiz duyarlılığı): logit(yenileme) = sabit + duyarlılık * (bizim faiz - piyasa)
 TRUE_PARAMS = {
@@ -36,13 +37,14 @@ def _write(path: Path, header: list[str], rows: list[list]) -> None:
 def generate(out: Path, seed: int = 7) -> None:
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
-    # Politika faizi yolu da temsilidir: 45'ten 36'ya düz bir iniş.
-    policy = np.linspace(45.0, config.POLICY_RATE, WEEKS)
+    # Tek gerçek seri: mevduat faizleri, o hafta yürürlükteki TCMB politika faizinin çevresinde üretilir.
+    decisions = sorted(read_policy_file())
     deposits, competitors = [], []
     for w in range(WEEKS):
         week = (LAST_WEEK - timedelta(weeks=WEEKS - 1 - w)).isoformat()
+        policy = [rate for effective, rate in decisions if effective <= week][-1]
         for pid, p in config.PRODUCTS.items():
-            base = policy[w] - MARKET_DISCOUNT[p["tenor"]] + (0.4 if p["segment"] == "varlikli" else 0)
+            base = policy - MARKET_DISCOUNT[p["tenor"]] + (0.4 if p["segment"] == "varlikli" else 0)
             quotes = [round(base + rng.normal(0, 0.5), 2) for _ in range(4)]
             competitors += [[week, f"Banka {b}", pid, q] for b, q in zip("ABCD", quotes)]
             ours = round((base + rng.uniform(-1.5, 1.2)) / 0.25) * 0.25

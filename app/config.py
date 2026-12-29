@@ -6,8 +6,8 @@ DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "treasury.db"
 SCHEMA_PATH = ROOT / "sql" / "schema.sql"
 
-# KAYNAKLI: TCMB PPK kararı, 10 Aralık 2026 (yüzde).
-POLICY_RATE = 36.0
+# KAYNAKLI: politika faizi kodda durmaz, TCMB'nin "1 Hafta Repo" tablosundan alınan dosyadan okunur.
+POLICY_FILE = ROOT / "external" / "tcmb_1_hafta_repo.csv"
 
 # KAYNAKLI (basın): 24 Ocak 2026 tebliği. 3 aya kadar %17, daha uzun vadeler %10.
 RESERVE_RATIO = {32: 0.17, 92: 0.17, 181: 0.10}

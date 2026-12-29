@@ -80,10 +80,13 @@ def page():
 def overview(conn: Conn, user: User):
     """Ekranın açılışında gereken her şey: varsayımlar, veri kalitesi, model kalitesi."""
     models = model.fit_all(conn)
+    policy = conn.execute(
+        "SELECT effective_date, rate FROM policy_rates WHERE effective_date <= (SELECT MAX(week) FROM deposits) "
+        "ORDER BY effective_date DESC LIMIT 1").fetchone()
     return {
         "user": dict(user), "providers": list(explain.available_providers()),
         "assumptions": {
-            "policy_rate": config.POLICY_RATE, "reserve_remuneration": config.RESERVE_REMUNERATION,
+            "policy_rate": dict(policy) if policy else None, "reserve_remuneration": config.RESERVE_REMUNERATION,
             "reserve_ratio": config.RESERVE_RATIO, "ftp_spread": config.FTP_SPREAD,
         },
         "last_week": conn.execute("SELECT MAX(week) FROM deposits").fetchone()[0],

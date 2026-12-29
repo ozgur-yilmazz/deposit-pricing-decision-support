@@ -2,11 +2,11 @@ import shutil
 
 import pytest
 
-from app import ingest, model, synth
+from app import config, ingest, model, synth
 
 
 def dump(conn):
-    return [tuple(r) for t in ("deposits", "competitor_rates", "quarantine") for r in conn.execute(f"SELECT * FROM {t}")]
+    return [tuple(r) for t in ("deposits", "competitor_rates", "policy_rates", "quarantine") for r in conn.execute(f"SELECT * FROM {t}")]
 
 
 def test_bad_rows_are_quarantined_with_reason(conn):
@@ -79,4 +79,26 @@ def test_empty_file_keeps_old_data(conn, raw, tmp_path):
     (tmp_path / "raw" / "deposits.csv").write_text("week,product_id,our_rate,maturing_mn,renewed_mn\n")
     with pytest.raises(ValueError, match="geçerli satır yok"):
         ingest.load(conn, tmp_path / "raw")
+    assert dump(conn) == before
+
+
+def policy_in(conn, week):
+    return conn.execute("SELECT DISTINCT policy_rate FROM v_renewal_history WHERE week = ?", (week,)).fetchone()[0]
+
+
+def test_each_week_uses_the_policy_rate_in_force(conn):
+    """Karar 23.10.2026'da yürürlüğe girdi: önceki pazartesi %37, sonraki %36."""
+    assert policy_in(conn, "2026-10-19") == 37.0
+    assert policy_in(conn, "2026-10-26") == 36.0
+
+
+@pytest.mark.parametrize("line", ["2026-12-11,35.00", "11.12.2026,3500", "11.12.2026,35,00", "23.10.2026,35.00"])
+def test_bad_policy_row_stops_the_load(conn, raw, tmp_path, monkeypatch, line):
+    """Bozuk karar satırı atlansaydı eski faiz sessizce kullanılırdı."""
+    before = dump(conn)
+    path = tmp_path / "policy.csv"
+    path.write_text(config.POLICY_FILE.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+    monkeypatch.setattr(config, "POLICY_FILE", path)
+    with pytest.raises(ValueError, match="policy_rates: 14. satır"):
+        ingest.load(conn, raw)
     assert dump(conn) == before

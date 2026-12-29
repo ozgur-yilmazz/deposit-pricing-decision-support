@@ -209,7 +209,8 @@ $("login").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => 
   const names = { sablon: "Şablon", claude: "Claude", hatali_ornek: "Hatalı örnek (gösterim)" };
   $("provider").replaceChildren(...o.providers.map(p => el("option", names[p], { value: p })));
   table("backtest", ["Ürün", "Model", "Geçmiş ortalama", "Faiz duyarlılığı"], o.backtest.map(b => [b.name, nf(b.model_error_pp), nf(b.naive_error_pp), nf(b.sensitivity, 2)]));
-  $("dataInfo").textContent = nf(o.row_count, 0) + " satır yüklendi, " + o.quarantine.length + " satır karantinada. Son hafta: " + new Date(o.last_week).toLocaleDateString("tr-TR");
+  $("dataInfo").textContent = nf(o.row_count, 0) + " satır yüklendi, " + o.quarantine.length + " satır karantinada. Son hafta: " + new Date(o.last_week).toLocaleDateString("tr-TR")
+    + (o.assumptions.policy_rate ? ". TCMB politika faizi " + pct(o.assumptions.policy_rate.rate, 2) + ", " + new Date(o.assumptions.policy_rate.effective_date).toLocaleDateString("tr-TR") + " tarihinden beri." : "");
   table("quarantine", ["Dosya", "Satır", "Sebep"], o.quarantine.map(q => [q.source, q.row_no, q.reason]));
   rec = await api("/recommendations/latest"); if (rec) drawResult(); await loadAudit(); }); };
 $("scenario").onsubmit = e => { e.preventDefault(); guard($("run"), async () => {

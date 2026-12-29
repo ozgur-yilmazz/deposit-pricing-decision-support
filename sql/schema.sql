@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS competitor_rates (
     PRIMARY KEY (week, bank, product_id)
 );
 
+-- Dış kaynak: TCMB politika faizi. Yalnızca değişiklikler yazılıdır, sonraki satıra kadar geçerlidir.
+CREATE TABLE IF NOT EXISTS policy_rates (
+    effective_date TEXT PRIMARY KEY, rate REAL NOT NULL CHECK (rate BETWEEN 0 AND 100)
+);
+
 -- Önümüzdeki hafta vadesi dolacak tutar: fiyatlama kararının konusu.
 CREATE TABLE IF NOT EXISTS upcoming_maturities (
     product_id TEXT PRIMARY KEY REFERENCES products(id),
@@ -51,18 +56,23 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 
 -- Modelin girdisi: bizim faizimiz ile rakip ortalaması arasındaki fark ve yenileme oranı.
-CREATE VIEW IF NOT EXISTS v_renewal_history AS
+-- policy_rate: o hafta yürürlükte olan, yani haftadan önceki son politika faizi.
+DROP VIEW IF EXISTS v_latest;
+DROP VIEW IF EXISTS v_renewal_history;
+CREATE VIEW v_renewal_history AS
 WITH market AS (
     SELECT week, product_id, AVG(rate) AS market_rate, COUNT(*) AS bank_count
     FROM competitor_rates GROUP BY week, product_id
 )
 SELECT d.week, d.product_id, d.our_rate, m.market_rate, m.bank_count,
        d.our_rate - m.market_rate AS spread,
-       d.renewed_mn / d.maturing_mn AS renewal_rate
+       d.renewed_mn / d.maturing_mn AS renewal_rate,
+       (SELECT p.rate FROM policy_rates p WHERE p.effective_date <= d.week
+        ORDER BY p.effective_date DESC LIMIT 1) AS policy_rate
 FROM deposits d JOIN market m USING (week, product_id);
 
 -- Her ürünün en son haftası.
-CREATE VIEW IF NOT EXISTS v_latest AS
+CREATE VIEW v_latest AS
 SELECT * FROM (
     SELECT h.*, ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY week DESC) AS rn
     FROM v_renewal_history h

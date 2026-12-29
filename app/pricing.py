@@ -23,39 +23,41 @@ class Product:
     amount: float        # önümüzdeki hafta vadesi dolan, mn TL
     current_rate: float
     market_rate: float
+    policy_rate: float   # o hafta yürürlükteki TCMB politika faizi
     model: RenewalModel
 
 
 def load_products(conn: sqlite3.Connection) -> list[Product]:
     models = fit_all(conn)
     rows = conn.execute(
-        """SELECT p.id, p.name, p.tenor_days, u.amount_mn, l.our_rate, l.market_rate, l.week, l.bank_count
+        """SELECT p.id, p.name, p.tenor_days, u.amount_mn, l.our_rate, l.market_rate, l.policy_rate, l.week, l.bank_count
            FROM products p JOIN upcoming_maturities u ON u.product_id = p.id
            JOIN v_latest l ON l.product_id = p.id ORDER BY p.segment, p.tenor_days"""
     ).fetchall()
     # Eksik ürün sessizce düşerse yüzde hedefi daha küçük bir portföye uygulanır.
     last_week = conn.execute("SELECT MAX(week) FROM deposits").fetchone()[0]
     banks = conn.execute("SELECT COUNT(DISTINCT bank) FROM competitor_rates").fetchone()[0]
-    ready = {r["id"] for r in rows if r["week"] == last_week and r["bank_count"] == banks}
+    ready = {r["id"] for r in rows if r["week"] == last_week and r["bank_count"] == banks
+             and r["policy_rate"] is not None}
     if missing := [p["name"] for pid, p in config.PRODUCTS.items() if pid not in ready]:
-        raise DataIncomplete(f"Son hafta, rakip veya yaklaşan vade verisi eksik: {', '.join(missing)}")
+        raise DataIncomplete(f"Son hafta, rakip, politika faizi veya yaklaşan vade verisi eksik: {', '.join(missing)}")
     return [Product(*tuple(r)[:-2], models[r["id"]]) for r in rows]
 
 
-def unit_margin(tenor: int, rate, shock: float = 0.0):
+def unit_margin(tenor: int, policy_rate: float, rate, shock: float = 0.0):
     """1 TL mevduatın yıllık net katkısı, puan.
 
     Mevduatın zorunlu karşılık kadarı TCMB'de durur, kalanı FTP'den değerlenir.
     """
     reserve = config.RESERVE_RATIO[tenor]
-    ftp = config.POLICY_RATE + config.FTP_SPREAD[tenor] + shock
+    ftp = policy_rate + config.FTP_SPREAD[tenor] + shock
     return (1 - reserve) * ftp + reserve * (config.RESERVE_REMUNERATION + shock) - rate
 
 
 def evaluate(p: Product, rate, shock: float = 0.0):
     """Verilen faizde (yenilenen mn TL, yıllıklandırılmış net faiz katkısı mn TL)."""
     volume = p.amount * p.model.predict(np.asarray(rate) - (p.market_rate + shock))
-    return volume, volume * unit_margin(p.tenor, np.asarray(rate), shock) / 100
+    return volume, volume * unit_margin(p.tenor, p.policy_rate, np.asarray(rate), shock) / 100
 
 
 def candidate_rates(p: Product, max_change: float) -> np.ndarray:
@@ -144,12 +146,13 @@ def recommend(products: list[Product], target_pct: float, max_change: float, sho
             "product_id": p.id, "name": p.name, "amount_mn": p.amount,
             "market_rate": p.market_rate + shock, "current_rate": p.current_rate, "new_rate": rate,
             "change_pp": rate - p.current_rate,
-            "margin_pp": float(unit_margin(p.tenor, rate, shock)),
+            "margin_pp": float(unit_margin(p.tenor, p.policy_rate, rate, shock)),
             "renewal_pct": float(vol) / p.amount * 100, "current_renewal_pct": float(vol0) / p.amount * 100,
             "nii_mn": float(nii), "current_nii_mn": float(nii0), "model_reliable": p.model.reliable,
         })
     return {
-        "inputs": {"target_pct": target_pct, "max_change": max_change, "shock_bp": shock_bp},
+        "inputs": {"target_pct": target_pct, "max_change": max_change, "shock_bp": shock_bp,
+                   "policy_rate": products[0].policy_rate},
         "lines": lines, "total": totals(products, rates, shock), "current_total": totals(products, current, shock),
         "shadow_price_pct": shadow * 100,
         # Önerilen faizler sabit kalırken piyasa hareket ederse ne olur?
@@ -181,7 +184,7 @@ def policy_backtest(conn: sqlite3.Connection, true_params: dict, max_change: flo
     """Motor, modele gösterilmeyen haftalarda aynı yenilemeyle daha çok kazandırır mıydı?
 
     Hedef, o haftaki faizlerin tahmini yenilemesidir. Sonuç motorun kendi tahminiyle değil,
-    sentetik verinin bilinen davranışıyla (true_params) ölçülür. FTP bugünkü değerinde tutulur.
+    sentetik verinin bilinen davranışıyla (true_params) ölçülür. FTP, o hafta yürürlükteki politika faizinden gelir.
     """
     weeks = config.HOLDOUT_WEEKS
     maturing = {(r["week"], r["product_id"]): r["maturing_mn"] for r in conn.execute("SELECT * FROM deposits")}
@@ -194,7 +197,8 @@ def policy_backtest(conn: sqlite3.Connection, true_params: dict, max_change: flo
     for i in range(-weeks, 0):
         def portfolio(by_product):
             return [Product(pid, config.PRODUCTS[pid]["name"], config.PRODUCTS[pid]["tenor"],
-                            maturing[h[i]["week"], pid], h[i]["our_rate"], h[i]["market_rate"], by_product[pid])
+                            maturing[h[i]["week"], pid], h[i]["our_rate"], h[i]["market_rate"],
+                            h[i]["policy_rate"], by_product[pid])
                     for pid, h in past.items()]
         products = portfolio(models)
         current = [p.current_rate for p in products]
