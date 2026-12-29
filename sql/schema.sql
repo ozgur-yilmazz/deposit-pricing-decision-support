@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS policy_rates (
     effective_date TEXT PRIMARY KEY, rate REAL NOT NULL CHECK (rate BETWEEN 0 AND 100)
 );
 
+-- Dış kaynak: bankaların ilan ettiği gerçek faizler. Modele girmez, karşılaştırma içindir.
+CREATE TABLE IF NOT EXISTS bank_rates (
+    bank TEXT NOT NULL, segment TEXT NOT NULL, tenor INTEGER NOT NULL,
+    rate REAL NOT NULL CHECK (rate BETWEEN 0 AND 100),
+    offer TEXT NOT NULL CHECK (offer IN ('standart', 'hosgeldin', 'belirtilmemis')),
+    fetched_on TEXT NOT NULL, source_url TEXT NOT NULL,
+    PRIMARY KEY (bank, segment, tenor)
+);
+
 -- Önümüzdeki hafta vadesi dolacak tutar: fiyatlama kararının konusu.
 CREATE TABLE IF NOT EXISTS upcoming_maturities (
     product_id TEXT PRIMARY KEY REFERENCES products(id),

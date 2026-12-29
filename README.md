@@ -2,7 +2,7 @@
 
 Vadesi dolan mevduat için bankanın hangi faizi vermesi gerektiğini öneren küçük bir karar destek sistemi. Likidite hedefini tutturan seçenekler içinde en yüksek net faiz katkısını arar, gerekçesini yazar ve kararı onaya sunar.
 
-**Banka verisi sentetiktir.** Gerçek banka veya müşteri verisi içermez. Tek gerçek seri, TCMB'nin politika faizi kararlarıdır.
+**Banka verisi sentetiktir.** Gerçek banka veya müşteri verisi içermez. Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
 
 ![Ekran](docs/ekran.png)
 
@@ -25,6 +25,7 @@ CSV'ler ──> ingest.py ──> SQLite ──> model.py ──> pricing.py ─
 | SQL | Rakip ortalaması, faiz farkı, son hafta | Hesap `sql/schema.sql` içindeki görünümlerde, tek yerde durur. |
 | Model | Faiz farkından yenileme oranını tahmin eder | İki katsayılı lojistik eğri. Karar verene sözle anlatılabilir. |
 | Fiyatlama | Hedefi tutturan en kârlı faiz setini arar | Lagrange çarpanı, ardından bir ve iki ürünlük iyileştirme. Çarpan ek likiditenin yaklaşık bedelini verir. |
+| Banka karşılaştırması | Bankaların ilan ettiği faizleri okur, çekilebilecek müşteri için senaryo hesaplar | Yalnızca robots.txt izin veren herkese açık sayfalar okunur. Okunamayan bankanın faizi uydurulmaz, eski satır eski tarihiyle kalır. Bu faizler yenileme modeline girmez. |
 | Yapay zeka | Sonucu cümleye döker | Faiz belirleyemez. Metni denetimden geçmezse gösterilmez. |
 | Güvenlik | Kimlik, rol, onay | Hazırlayan onaylayamaz. Kayıtlar hash zinciriyle bağlıdır, öneriler bu kayıtla karşılaştırılır. |
 
@@ -54,6 +55,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 python -m app.cli kur        # veriyi üretir, iki demo anahtarı yazdırır
 uvicorn app.main:app         # http://127.0.0.1:8000, API belgesi: /docs
+python -m app.cli banka      # bankaların faiz sayfalarını okur (isteğe bağlı)
 python -m app.cli degerlendir   # motoru son 13 haftada dener
 python -m pytest -q
 ```
@@ -68,6 +70,14 @@ Fiyatlama motoru testlerde dört ürünün bütün faiz birleşimleriyle karşı
 
 Aynı 13 haftada motor, o günkü faizlerle aynı yenileme hedefini kullansaydı yıllık net katkı ortalama 7,9 mn TL daha yüksek olurdu. Hedef tahminle konur, fark ise sentetik verinin bilinen davranışıyla ölçülür: bu davranışa göre beklenen yenileme de 0,04 ile 0,20 puan daha yüksek çıkar. FTP her hafta, o gün yürürlükte olan TCMB politika faizinden hesaplanır. Geçmiş faizler rastgele üretildiği için bu, gerçek bir fiyatlama ekibine karşı kazanç anlamına gelmez.
 
+## Ne kadar müşteri çekebiliriz?
+
+Hangi müşterinin hangi bankadan ayrıldığını gösteren veri yok. Bu yüzden ekran tek sayı yerine üç senaryo verir:
+
+`çekilen = havuz / banka sayısı × min(%30, puan başına geçiş × bizim faizin üstünlüğü)`
+
+Puan başına geçiş düşük, orta ve yüksek senaryoda %1, %3 ve %6'dır. Havuz, yani rakiplerde vadesi dolan ve hedeflenen tutar, kullanıcının girdiği bir varsayımdır. Faizi eşit veya daha yüksek olan bankadan kimse gelmez sayılır. Aynı faizin mevcut müşterilere verilmesinin maliyeti de ayrıca gösterilir.
+
 ## Varsayımlar
 
 Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/config.py` içinden gelir. Yıllık net faiz katkısı şöyle hesaplanır (z: zorunlu karşılık oranı):
@@ -79,11 +89,14 @@ Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/co
 | Politika faizi, son değer %36 (23.10.2026'dan beri) | [TCMB, 1 Hafta Repo tablosu](https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Temel+Faaliyetler/Para+Politikasi/Merkez+Bankasi+Faiz+Oranlari/1+Hafta+Repo), 28 Aralık 2026'da alındı |
 | Zorunlu karşılık: 3 aya kadar %17, daha uzun %10 | [Basında yer alan tablo](https://www.milligazete.com.tr/zorunlu-karsilik-nedir-bankalar-neden-para-ayirir-mevduat-orani-kac-tcmb-bu-sistemi-nasil-yonetiyor) |
 | Zorunlu karşılığa ödenen faiz %30, FTP vade farkları | Varsayım |
-| Rakip faizleri, hacimler, müşteri duyarlılığı | Sentetik |
+| Bankaların ilan ettiği faizler | Bankaların kendi sayfaları, tarih ve bağlantısıyla `external/banka_faizleri.csv` içinde |
+| Rakipten geçiş payları, %30 tavan, müşteri başına tutar (100 bin ve 1 mn TL) | Varsayım |
+| Modeldeki rakip faizleri, hacimler, müşteri duyarlılığı | Sentetik |
 
 ## Bilinen sınırlar
 
 - TCMB dosyası canlı bağlantı değildir. Yeni bir karardan sonra dosyaya satır eklenip `python -m app.cli yukle` çalıştırılmalıdır. Öneri, son mevduat haftasında yürürlükte olan faizi kullanır: yeni karar, mevduat verisi o tarihe ulaşınca yansır. Dosyaya hiç yazılmamış veya biçimi doğru ama değeri yanlış yazılmış bir karar fark edilmez.
+- İlan edilen faiz, müşteriyle pazarlıkta verilen faiz değildir. Bazıları yalnızca yeni müşteriye ve ilk vadeye özeldir, ekranda ayrıca yazar. Sayfanın düzeni değişirse o banka okunamaz.
 - Net katkı yıllıklandırılmıştır. Stopaj, sigorta primi ve operasyon maliyeti yoktur.
 - Faizi biz belirlediğimiz için gerçek veride neden sonuç ilişkisi karışabilir. Canlıda küçük kontrollü fiyat denemeleri gerekir.
 - Rakibin bizim fiyatımıza tepkisi modellenmez.

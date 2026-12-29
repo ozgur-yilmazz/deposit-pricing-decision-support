@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import config, db, explain, model, pricing, security
+from . import attract, bank_rates, config, db, explain, model, pricing, security
 
 app = FastAPI(title="Mevduat Fiyatlama Karar Destek", version="1.0")
 PAGE = Path(__file__).parent / "static" / "index.html"
@@ -43,6 +43,13 @@ class ScenarioIn(BaseModel):
     target_pct: float = Field(70, ge=0, le=100)
     max_change: float = Field(1.5, ge=0, le=3, multiple_of=config.RATE_STEP)
     shock_bp: int = Field(0, ge=-1000, le=1000)
+
+
+class AttractIn(BaseModel):
+    segment: Literal["kitle", "varlikli"]
+    tenor: Literal[32, 92, 181]
+    rate: float = Field(ge=1, le=100)
+    pool_mn: float = Field(10_000, gt=0, le=10_000_000)
 
 
 class DecisionIn(BaseModel):
@@ -118,6 +125,21 @@ def create_recommendation(body: ScenarioIn, conn: Conn, user: User):
             "faizler": {x["product_id"]: x["new_rate"] for x in result["lines"]},
         })
     return {"id": rec_id, "status": "bekliyor", "created_by": user["name"], "result": result}
+
+
+@app.get("/api/bank-rates")
+def published_bank_rates(conn: Conn, user: User):
+    """Bankaların ilan ettiği gerçek faizler ve bizim (sentetik) güncel faizimiz."""
+    ours = conn.execute("SELECT p.segment, p.tenor_days AS tenor, l.our_rate AS rate FROM v_latest l "
+                        "JOIN products p ON p.id = l.product_id")
+    return {"banks": bank_rates.latest(conn), "ours": [dict(r) for r in ours], "ticket_tl": config.SEGMENT_AMOUNT}
+
+
+@app.post("/api/attraction")
+def attraction(body: AttractIn, conn: Conn, user: User):
+    product = next(p for p in pricing.load_products(conn) if p.id == f"{body.segment}_{body.tenor}")
+    banks = [b for b in bank_rates.latest(conn) if (b["segment"], b["tenor"]) == (body.segment, body.tenor)]
+    return attract.estimate(product, body.segment, banks, body.rate, body.pool_mn)
 
 
 def _recommendation(conn: sqlite3.Connection, rec_id: int) -> sqlite3.Row:

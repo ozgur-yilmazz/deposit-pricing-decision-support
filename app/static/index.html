@@ -9,6 +9,7 @@
   --s1:#257de0; --s2:#f47230; --good:#0aac23; --bad:#dc3c3d; --soft:#eef4fc; }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#111; --card:#191919; --ink:#efefef;
   --ink2:#9c9c9c; --line:#333; --s1:#338ced; --s2:#e76624; --soft:#1c2733; } }
+a { color:var(--s1) }
 * { box-sizing:border-box } [hidden] { display:none !important }
 body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
 main { max-width:1120px; margin:auto; padding:24px 16px 64px; display:grid; gap:16px }
@@ -41,7 +42,7 @@ ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
 <main>
   <header class="row between">
     <div><h1>Mevduat fiyatlama karar destek</h1>
-      <p class="muted">Sentetik veriyle çalışan gösterim. Gerçek banka verisi içermez.</p></div>
+      <p class="muted">Müşteri ve mevduat verisi sentetiktir. Yalnızca TCMB faizi ve bankaların ilan ettiği faizler gerçektir.</p></div>
     <p class="muted" id="who"></p>
   </header>
   <p id="error" class="note bad" role="alert"></p>
@@ -82,6 +83,19 @@ ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
           <button class="main" value="onaylandi">Onayla</button><button value="reddedildi">Reddet</button></form></section>
     </div>
 
+    <section class="card stack"><div class="row between"><div><h2>Bankaların ilan ettiği faizler</h2>
+        <p class="muted" id="bankInfo"></p></div>
+        <div class="row"><label>Müşteri<select id="bankSegment"><option value="kitle">Kitle</option><option value="varlikli">Varlıklı</option></select></label>
+        <label>Vade<select id="bankTenor"><option value="32">32 gün</option><option value="92">92 gün</option><option value="181">181 gün</option></select></label></div></div>
+      <div class="scroll"><table id="banks" class="left"></table></div>
+      <div><h2>Ne kadar müşteri çekebiliriz?</h2>
+        <p class="muted">Senaryo hesabıdır, tahmin değildir. Gerçek müşteri hareketi verisi olmadığı için üç varsayım yan yana gösterilir.</p></div>
+      <form class="row" id="attract">
+        <label>Vereceğimiz faiz (%)<input id="attractRate" type="number" min="1" max="100" step="0.25" required></label>
+        <label>Rakiplerde vadesi dolan, hedeflenen tutar (mn TL, varsayım)<input id="pool" type="number" min="1" max="10000000" step="any" value="10000" required></label>
+        <button class="main">Hesapla</button></form>
+      <div id="attractResult" hidden class="stack"><div class="scroll"><table id="attractTable"></table></div>
+        <ul class="muted" id="attractNotes"></ul></div></section>
     <section class="grid2">
       <div class="card"><h2>Model ne kadar isabetli?</h2><p class="muted">Modele gösterilmeyen son 13 haftada ortalama hata (yüzde puan)</p>
         <div class="scroll"><table id="backtest"></table></div></div>
@@ -194,6 +208,35 @@ function drawResult() {
     [s.move_bp ? bp(s.move_bp) : shock ? "Seçilen senaryo" : "Değişim yok", pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
   drawDecision();
 }
+let bankData = null;
+const OFFER = { standart: "Standart", hosgeldin: "Yeni müşteriye özel", belirtilmemis: "Sayfada belirtilmemiş" };
+const day = v => new Date(v).toLocaleDateString("tr-TR");
+function drawBanks() {
+  const seg = $("bankSegment").value, tenor = +$("bankTenor").value, same = r => r.segment === seg && r.tenor === tenor;
+  const ours = bankData.ours.find(same), banks = bankData.banks.filter(same);
+  $("attractResult").hidden = true; $("attractRate").value = ours ? ours.rate : "";
+  $("bankInfo").textContent = nf(bankData.ticket_tl[seg], 0) + " TL için brüt yıllık faiz, bankaların kendi sayfalarından.";
+  const rows = [...banks, ...(ours ? [{ ...ours, bank: "Biz (sentetik)", mine: true }] : [])].sort((a, b) => b.rate - a.rate);
+  table("banks", ["Banka", "Faiz", "Bize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"], rows.map(b =>
+    [b.bank, pct(b.rate, 2), b.mine || !ours ? "" : signed(b.rate - ours.rate), b.mine ? "" : OFFER[b.offer], b.mine ? "" : day(b.fetched_on), ""]))
+    .forEach((t, i) => { const b = rows[i]; if (b.mine) t.className = "sel";
+      else t.lastChild.append(el("a", "Sayfa", { href: b.source_url, target: "_blank", rel: "noopener noreferrer" })); });
+}
+function drawAttraction(r) {
+  const names = { dusuk: "Düşük", orta: "Orta", yuksek: "Yüksek" }, e = r.existing;
+  $("attractResult").hidden = false;
+  table("attractTable", ["Senaryo", "1 puan farkta geçen pay", "Çekilen, mn TL", "Müşteri", "Yeni paranın katkısı, mn TL", "Mevcutlarla net, mn TL"],
+    r.scenarios.map(s => [names[s.name], pct(s.per_point_pct, 0), nf(s.volume_mn), nf(s.customers, 0), signed(s.nii_mn, 1), signed(s.net_nii_mn, 1)]));
+  const better = r.scenarios[0].banks.filter(b => b.advantage_pp > 0).map(b => b.bank);
+  $("attractNotes").replaceChildren(...[
+    better.length ? "Faizimiz şu bankalardan yüksek: " + better.join(", ") + "." : "Bu faiz hiçbir bankanın ilan ettiğinden yüksek değil, bu yüzden müşteri gelmez sayılır.",
+    `Marj ${signed(r.margin_pp)} puan. ${pct(r.break_even_rate, 2)} üzerinde verilen her faiz zarar ettirir.`,
+    `Aynı faiz mevcut müşteriye de verilirse kalan para ${signed(e.volume_change_mn, 0)} mn TL, yıllık katkı ${signed(e.nii_change_mn, 1)} mn TL değişir.`,
+    ...(e.extrapolated ? ["Faiz bugünkünden 3 puandan fazla farklı. Mevcut müşteri etkisi modelin denendiği aralığın dışında, güvenilirliği düşük."] : []),
+    `Varsayımlar: hedeflenen para bankalara eşit dağılır, müşteri başına ${nf(r.ticket_tl, 0)} TL, bir bankadan en fazla ${pct(r.cap_pct, 0)} gelir.`,
+    "Yeni müşteriye özel faizler ilk vadeyle sınırlıdır. O bankaların eski müşterisi daha düşük faiz alıyor olabilir, yani hesap onlar için temkinlidir.",
+  ].map(t => el("li", t)));
+}
 async function loadAudit() {
   const a = await api("/audit");
   $("chain").textContent = a.chain.valid ? "✓ Zincir sağlam, " + a.chain.count + " kayıt" : "✕ Zincir " + a.chain.broken_at + ". kayıtta bozulmuş";
@@ -212,10 +255,14 @@ $("login").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => 
   $("dataInfo").textContent = nf(o.row_count, 0) + " satır yüklendi, " + o.quarantine.length + " satır karantinada. Son hafta: " + new Date(o.last_week).toLocaleDateString("tr-TR")
     + (o.assumptions.policy_rate ? ". TCMB politika faizi " + pct(o.assumptions.policy_rate.rate, 2) + ", " + new Date(o.assumptions.policy_rate.effective_date).toLocaleDateString("tr-TR") + " tarihinden beri." : "");
   table("quarantine", ["Dosya", "Satır", "Sebep"], o.quarantine.map(q => [q.source, q.row_no, q.reason]));
+  bankData = await api("/bank-rates"); drawBanks();
   rec = await api("/recommendations/latest"); if (rec) drawResult(); await loadAudit(); }); };
 $("scenario").onsubmit = e => { e.preventDefault(); guard($("run"), async () => {
   rec = await api("/recommendations", { target_pct: +$("target").value, max_change: +$("change").value, shock_bp: +$("shock").value });
   drawResult(); await loadAudit(); }); };
+$("bankSegment").onchange = $("bankTenor").onchange = drawBanks;
+$("attract").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => drawAttraction(
+  await api("/attraction", { segment: $("bankSegment").value, tenor: +$("bankTenor").value, rate: +$("attractRate").value, pool_mn: +$("pool").value }))); };
 $("explain").onclick = () => guard($("explain"), async () => {
   const id = rec.id, out = await api(`/recommendations/${id}/explanation`, { provider: $("provider").value });
   if (rec.id !== id) return;

@@ -1,6 +1,6 @@
 """Veri hattı: CSV -> doğrulama -> SQLite. Tekrar çalıştırmak sonucu değiştirmez.
 
-Üç dosya kurum içi (sentetik), biri dış kaynaktan (TCMB politika faizi) gelir.
+Üç dosya kurum içi (sentetik), ikisi dış kaynaktan (TCMB politika faizi, bankaların ilan ettiği faizler) gelir.
 """
 import csv
 import json
@@ -12,7 +12,7 @@ from typing import Callable
 
 from . import config
 
-SOURCES = ("deposits", "competitor_rates", "upcoming_maturities", "policy_rates")
+SOURCES = ("deposits", "competitor_rates", "upcoming_maturities", "policy_rates", "bank_rates")
 
 
 def _number(row: dict, field: str, low: float, high: float) -> float:
@@ -69,10 +69,29 @@ def _policy(row: dict) -> tuple:
     return effective, _number(row, "Borç Verme", 1, 100)
 
 
+def _bank_rate(row: dict) -> tuple:
+    bank, segment, tenor = (row["bank"] or "").strip(), row["segment"], row["tenor"]
+    if not bank:
+        raise ValueError("banka adı boş")
+    if f"{segment}_{tenor}" not in config.PRODUCTS:
+        raise ValueError(f"tanımsız ürün: {segment}_{tenor}")
+    if row["offer"] not in ("standart", "hosgeldin", "belirtilmemis"):
+        raise ValueError(f"tanımsız teklif türü: {row['offer']}")
+    if not (row["source_url"] or "").startswith("https://"):
+        raise ValueError("kaynak bağlantısı yok")
+    try:
+        fetched = date.fromisoformat(row["fetched_on"])
+    except (TypeError, ValueError):
+        raise ValueError("fetched_on geçerli bir tarih değil")
+    if fetched > date.today():
+        raise ValueError("fetched_on ileri bir tarih")
+    return bank, segment, int(tenor), _number(row, "rate", 1, 100), row["offer"], fetched.isoformat(), row["source_url"]
+
+
 # kaynak -> (satır doğrulayıcı, birincil anahtarın sütun sayısı)
 RULES: dict[str, tuple[Callable[[dict], tuple], int]] = {
     "deposits": (_deposit, 2), "competitor_rates": (_competitor, 3), "upcoming_maturities": (_upcoming, 1),
-    "policy_rates": (_policy, 1),
+    "policy_rates": (_policy, 1), "bank_rates": (_bank_rate, 3),
 }
 
 
@@ -111,16 +130,16 @@ def read_policy_file() -> list[tuple]:
     return good
 
 
-def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
+def load(conn: sqlite3.Connection, folder: Path, sources: tuple[str, ...] = SOURCES) -> dict[str, dict[str, int]]:
     """Bütün dosyaları tek işlemde yükler: biri hata verirse hiçbiri değişmez."""
     summary = {}
     conn.execute("BEGIN IMMEDIATE")
     try:
-        for source in SOURCES:
+        for source in sources:
             if source == "policy_rates":
                 good, bad = read_policy_file(), []
             else:
-                good, bad = _read(source, folder / f"{source}.csv")
+                good, bad = _read(source, config.BANK_RATES_FILE if source == "bank_rates" else folder / f"{source}.csv")
             # source sabit listeden gelir, kullanıcı girdisi değildir.
             conn.execute(f"DELETE FROM {source}")
             conn.execute("DELETE FROM quarantine WHERE source = ?", (source,))
