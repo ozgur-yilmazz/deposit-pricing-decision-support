@@ -6,7 +6,7 @@
   const box = el("section", null, { className: "card stack" }), row = el("div", null, { className: "row" });
   const info = el("p", "Hazırlanıyor. İlk açılışta yaklaşık 15 MB iner, birkaç saniye sürebilir.", { className: "muted" });
   info.setAttribute("role", "status");
-  const text = el("p", "Canlı demo. Banka ve müşteri verisi uydurmadır, yatırım tavsiyesi değildir. Program tümüyle senin tarayıcında çalışır: "
+  const text = el("p", "Canlı demo. Müşteri ve mevduat verisi uydurmadır, yatırım tavsiyesi değildir. Program tümüyle senin tarayıcında çalışır: "
     + "girdiklerin hiçbir yere gönderilmez, kimse senin ekranını göremez veya bozamaz. Sayfayı yenileyince her şey sıfırlanır. ");
   text.append(el("a", "Kaynak kod", { href: "https://github.com/ozgur-yilmazz/mevduat-karar-destek", target: "_blank", rel: "noopener noreferrer" }));
   const enter = role => { $("key").value = keys[role]; $("login").requestSubmit();
