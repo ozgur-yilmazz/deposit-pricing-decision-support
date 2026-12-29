@@ -7,8 +7,8 @@
 <style>
 :root { color-scheme: light; --page:#f6f6f5; --card:#fff; --ink:#191919; --ink2:#666; --line:#e4e4e2;
   --s1:#257de0; --s2:#f47230; --good:#0aac23; --bad:#dc3c3d; --soft:#eef4fc; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#111; --card:#191919; --ink:#efefef;
-  --ink2:#9c9c9c; --line:#333; --s1:#338ced; --s2:#e76624; --soft:#1c2733; } }
+:root[data-theme=dark] { color-scheme: dark; --page:#111; --card:#191919; --ink:#efefef;
+  --ink2:#9c9c9c; --line:#333; --s1:#338ced; --s2:#e76624; --soft:#1c2733; }
 a { color:var(--s1) }
 * { box-sizing:border-box } [hidden] { display:none !important }
 body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
@@ -35,15 +35,24 @@ svg { display:block; width:100%; height:auto; overflow:visible } svg text { fill
 .tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--card); padding:6px 9px; border-radius:6px; font-size:12px; white-space:pre-line; z-index:9 }
 ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
 .note { border:1px solid var(--line); border-left:4px solid var(--good); border-radius:6px; padding:8px 12px; margin-top:12px }
+header > div:first-child { flex:1 1 300px } header .row { align-items:center } header button { padding:4px 10px; font-size:13px }
+[aria-pressed=true] { background:var(--soft); border-color:var(--s1); font-weight:600 }
 .note.bad { border-left-color:var(--bad) } #error:empty { display:none }
 </style>
+<script>
+// Sayfa çizilmeden önce: ilk açılışta cihazın teması, sonra kullanıcının seçtiği.
+{ let t = null; try { t = localStorage.getItem("theme"); } catch { /* erişim yok */ }
+  document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+</script>
 </head>
 <body>
 <main>
   <header class="row between">
     <div><h1>Mevduat fiyatlama karar destek</h1>
       <p class="muted">Müşteri ve mevduat verisi sentetiktir. Yalnızca TCMB faizi ve bankaların ilan ettiği faizler gerçektir.</p></div>
-    <p class="muted" id="who"></p>
+    <div class="row"><p class="muted" id="who"></p>
+      <div class="row" role="group" aria-label="Dil / Language" style="gap:4px"><button type="button" data-lang="tr" lang="tr" title="Türkçe">TR</button><button type="button" data-lang="en" lang="en" title="English">EN</button></div>
+      <button type="button" id="theme"></button></div>
   </header>
   <p id="error" class="note bad" role="alert"></p>
 
@@ -111,13 +120,224 @@ ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
   </div>
 </main>
 <div class="tip" id="tip" hidden></div>
+<script type="application/json" id="en">
+{
+"Mevduat Fiyatlama Karar Destek": "Deposit Pricing Decision Support",
+"Mevduat fiyatlama karar destek": "Deposit pricing decision support",
+"Müşteri ve mevduat verisi sentetiktir. Yalnızca TCMB faizi ve bankaların ilan ettiği faizler gerçektir.": "Customer and deposit data is synthetic. Only the central bank (CBRT) rate and the banks' published rates are real.",
+"Erişim anahtarı": "Access key",
+"Giriş yap": "Sign in",
+"En az yenileme hedefi (%)": "Minimum renewal target (%)",
+"En fazla faiz değişimi (puan)": "Maximum rate change (pp)",
+"Piyasa faizi senaryosu": "Market rate scenario",
+"250 bp düşüş": "Down 250 bp",
+"Değişim yok": "No change",
+"250 bp artış": "Up 250 bp",
+"Öneri hesapla": "Calculate",
+"Önümüzdeki hafta vadesi dolacak mevduat için. Satıra tıklayınca aşağıdaki eğri değişir.": "For deposits maturing next week. Click a row to change the curve below.",
+"Likidite arttıkça kazanç nasıl değişiyor?": "How does profit change as liquidity grows?",
+"Yıllık net faiz katkısı (mn TL), toplam yenileme oranına göre": "Annual net interest contribution (mn TL) by total renewal rate",
+"Yıllık net faiz katkısı (mn TL), verilen faize göre": "Annual net interest contribution (mn TL) by offered rate",
+"Öneriler sabit kalır, piyasa hareket ederse": "If the market moves and our rates stay put",
+"Gerekçe": "Explanation",
+"Metindeki her sayı gösterilmeden önce hesap motorunun çıktısıyla karşılaştırılır.": "Every number in the text is checked against the engine's output before it is shown.",
+"Metni yazan": "Written by",
+"Gerekçe üret": "Generate explanation",
+"Karar": "Decision",
+"Gerekçe notu": "Reason",
+"Onayla": "Approve",
+"Reddet": "Reject",
+"Bankaların ilan ettiği faizler": "Rates published by banks",
+"Müşteri": "Customers",
+"Kitle": "Mass",
+"Varlıklı": "Affluent",
+"Vade": "Term",
+"32 gün": "32 days",
+"92 gün": "92 days",
+"181 gün": "181 days",
+"Ne kadar müşteri çekebiliriz?": "How many customers could we attract?",
+"Senaryo hesabıdır, tahmin değildir. Gerçek müşteri hareketi verisi olmadığı için üç varsayım yan yana gösterilir.": "This is a scenario, not a forecast. There is no real customer movement data, so three assumptions are shown side by side.",
+"Vereceğimiz faiz (%)": "Rate we offer (%)",
+"Rakiplerde vadesi dolan, hedeflenen tutar (mn TL, varsayım)": "Targeted amount maturing at competitors (mn TL, assumption)",
+"Kampanyaya kayan mevcut para (%, varsayım)": "Existing money moving to the campaign (%, assumption)",
+"Hesapla": "Calculate",
+"Faizi yalnızca yeni müşteriye verirsek?": "What if only new customers get the rate?",
+"Kampanyaya kaymayan mevcut para bugünkü faizde kalır. “Faiz herkese” ve “Yalnızca yeniye” sütunları, bugünkü faizle devam etmeye göre yıllık farktır (mn TL).": "Existing money that does not move to the campaign stays at today's rate. “Rate for everyone” and “New customers only” show the annual difference from keeping today's rate (mn TL).",
+"Model ne kadar isabetli?": "How accurate is the model?",
+"Modele gösterilmeyen son 13 haftada ortalama hata (yüzde puan)": "Average error over the last 13 weeks, which the model never saw (percentage points)",
+"Veri kalitesi": "Data quality",
+"Denetim kaydı": "Audit log",
+"Girdi geçersiz veya sunucu hatası ({})": "Invalid input or server error ({})",
+"{} grafiği; değerler tabloda da var": "{} chart; the values are also in the table",
+"Faiz {}": "Rate {}",
+"Katkı {} mn TL": "Contribution {} mn TL",
+"Yenileme {}": "Renewal {}",
+"{}: hangi faiz ne kazandırıyor?": "{}: what does each rate earn?",
+"Hazırlayan: {}. Kararın notunla birlikte denetim kaydına yazılır.": "Prepared by {}. Your decision and reason are written to the audit log.",
+"{} mn TL": "{} mn TL",
+"Mevcut faizlerle {}": "{} with current rates",
+"Hedef en az {}": "Target at least {}",
+"Önerilen faizler (öneri {}, piyasa {} senaryosu)": "Recommended rates (recommendation {}, market {} scenario)",
+"Önerilen faizler (öneri {})": "Recommended rates (recommendation {})",
+"Hareketler, seçilen {} senaryosunun üzerine eklenir.": "Moves are added on top of the selected {} scenario.",
+"{} TL için brüt yıllık faiz, bankaların kendi sayfalarından. QNB'nin tablosu yatırılan tutara değil, bankadaki toplam portföye göredir.": "Gross annual rate for TL {}, from the banks' own pages. QNB's table depends on the customer's total portfolio at the bank, not on the deposit amount.",
+"Faizimiz şu bankalardan yüksek: {}.": "Our rate is higher than: {}.",
+"Marj {} puan. {} üzerindeki faizde, bu varsayımlarla yeni mevduatın net katkısı eksiye düşer.": "Margin {} pp. Above {}, the net contribution of new deposits turns negative under these assumptions.",
+"Aynı faiz mevcut müşteriye de verilir: kalan para {} mn TL, yıllık katkı {} mn TL değişir. Net etki bunu içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.": "Existing customers get the same rate: retained money changes by {} mn TL and annual contribution by {} mn TL. The net effect includes this and subtracts the contribution of money that would come at today's rate anyway.",
+"Varsayımlar: hedeflenen para bankalara eşit dağılır, müşteri başına {} TL, bir bankadan en fazla {} gelir.": "Assumptions: targeted money is spread evenly across banks, TL {} per customer, at most {} comes from any one bank.",
+"Bu varsayımlarla hiçbir senaryoda {} olan bugünkü faizden daha kârlı bir kampanya yok.": "Under these assumptions, no scenario has a campaign that is more profitable than today's rate of {}.",
+"Zaten kalacak mevduatın {} kadarının kampanyaya kaydığı varsayılır.": "It is assumed that {} of the deposits that would stay anyway move to the campaign.",
+"✓ Zincir sağlam, {} kayıt": "✓ Chain intact, {} entries",
+"✕ Zincir {}. kayıtta bozulmuş": "✕ Chain broken at entry {}",
+"✕ Denetim kaydıyla uyuşmayan öneri: {}": "✕ Recommendation that does not match the audit log: {}",
+"{} satır yüklendi, {} satır karantinada. Son hafta: {}.": "{} rows loaded, {} rows in quarantine. Last week: {}.",
+"TCMB politika faizi {}, {} tarihinden beri.": "CBRT policy rate {} since {}.",
+"✕ {}. deneme reddedildi": "✕ Attempt {} rejected",
+"Verilen faiz": "Offered rate",
+"Bu öneri onaylandı.": "This recommendation was approved.",
+"Bu öneri reddedildi.": "This recommendation was rejected.",
+"Onay bekliyor. Öneriyi hazırlayan kişi onaylayamaz; onaylayan rolündeki biri giriş yapmalı.": "Waiting for approval. The person who prepared it cannot approve it; someone with the approver role must sign in.",
+"Net faiz katkısı, yıllık": "Net interest contribution, annual",
+"Yenilenen mevduat": "Renewed deposits",
+"Yenileme oranı": "Renewal rate",
+"Ek likiditenin yaklaşık bedeli": "Approximate cost of extra liquidity",
+"Tutulan ek 1 TL için yıllık. Faiz 25 bp adımla değiştiğinden gerçekleşen farklı olabilir.": "Per year, for each extra TL retained. Rates move in 25 bp steps, so the actual cost may differ.",
+"Rakip faizi, FTP ve zorunlu karşılığa ödenen faiz birlikte aynı miktarda hareket eder.": "Competitor rates, FTP and the rate paid on required reserves all move by the same amount.",
+"(model güvenilmez, sabit)": "(model unreliable, unchanged)",
+"Toplam yenileme oranı": "Total renewal rate",
+"Seçilen senaryo": "Selected scenario",
+"Biz (sentetik)": "Us (synthetic)",
+"Sayfa": "Page",
+"Düşük": "Low",
+"Orta": "Medium",
+"Yüksek": "High",
+"Hesaplanamaz": "Not available",
+"Bu faiz, okunan bankaların hiçbirinden yüksek değil, bu yüzden müşteri gelmez sayılır.": "This rate is not higher than any of the banks read, so no customers are assumed to come.",
+"Bu ürünün yenileme modeli güvenilir değil, mevcut müşteri etkisi ve net etki hesaplanmadı.": "The renewal model for this product is not reliable, so the effect on existing customers and the net effect were not calculated.",
+"Faiz bugünkünden 3 puandan fazla farklı. Mevcut müşteri etkisi modelin denendiği aralığın dışında, güvenilirliği düşük.": "The rate is more than 3 pp away from today's. The effect on existing customers is outside the range the model was tested on, so it is less reliable.",
+"Kampanya faizleri ilk vadeyle sınırlıdır. O bankaların mevcut müşterilerine verdiği gerçek faiz bilinmez, bu yüzden geçiş olduğundan az veya çok hesaplanabilir.": "Campaign rates apply to the first term only. The rate those banks really give their existing customers is unknown, so switching may be over- or underestimated.",
+"Yok": "None",
+"Bazı senaryolarda, denenen faizler arasında bugünden daha kârlı bir kampanya faizi var, sonuç geçiş varsayımına bağlı.": "In some scenarios one of the tested campaign rates is more profitable than today; the result depends on the switching assumption.",
+"Üç senaryoda da bugünden daha kârlı bir kampanya faizi var.": "In all three scenarios there is a campaign rate that is more profitable than today.",
+"Bugünkü faiz bazı bankalardan zaten yüksek. O bankalardan gelecek paraya da kampanya faizi ödenince marj düşer.": "Today's rate is already higher than some banks. Money coming from them would also be paid the campaign rate, which lowers the margin.",
+"☀ Açık tema": "☀ Light theme",
+"☾ Koyu tema": "☾ Dark theme",
+"✓ Yerine denetimden geçen şablon metni gösteriliyor": "✓ Showing the template text, which passed the check, instead",
+"✓ Denetimden geçti": "✓ Passed the check",
+"Ürün": "Product",
+"Vadesi dolan, mn TL": "Maturing, mn TL",
+"Rakip ort.": "Competitor avg.",
+"Mevcut": "Current",
+"Önerilen": "Recommended",
+"Değişim, puan": "Change, pp",
+"Marj, puan": "Margin, pp",
+"Yenileme": "Renewal",
+"Katkı, mn TL": "Contribution, mn TL",
+"Piyasa hareketi": "Market move",
+"Yenilenen, mn TL": "Renewed, mn TL",
+"Banka": "Bank",
+"Faiz": "Rate",
+"Bugünkü faizimize göre, puan": "vs. our rate today, pp",
+"Teklif": "Offer",
+"Okunduğu gün": "Read on",
+"Kaynak": "Source",
+"Senaryo": "Scenario",
+"1 puan farkta geçen pay": "Share switching per 1 pp",
+"Çekilen, mn TL": "Attracted, mn TL",
+"Bugünkü faizle gelen, mn TL": "Coming at today's rate, mn TL",
+"Çekilen paranın yıllık katkısı, mn TL": "Annual contribution of attracted money, mn TL",
+"Faizi değiştirmenin yıllık net etkisi, mn TL": "Annual net effect of the change, mn TL",
+"Faiz herkese": "Rate for everyone",
+"Yalnızca yeniye": "New customers only",
+"Kampanyanın kendi kârı, mn TL": "Campaign's own profit, mn TL",
+"Bu kâr bitmeden en fazla faiz": "Highest rate before that profit ends",
+"Bugünden kârlı en iyi faiz": "Best rate that beats today",
+"No": "No",
+"Zaman": "Time",
+"Kişi": "User",
+"İşlem": "Action",
+"Ayrıntı": "Details",
+"Özet": "Hash",
+"Model": "Model",
+"Geçmiş ortalama": "Historical average",
+"Faiz duyarlılığı": "Rate sensitivity",
+"Dosya": "File",
+"Satır": "Row",
+"Sebep": "Reason",
+"Öneri": "Recommendation",
+"Mevcut faizler": "Current rates",
+"Standart": "Standard",
+"Kampanya, vadeli hesabı olmayana": "Campaign, for people without a time deposit there",
+"Sayfada belirtilmemiş": "Not stated on the page",
+"Öneri oluşturuldu": "Recommendation created",
+"Gerekçe üretildi": "Explanation generated",
+"Öneri onaylandı": "Recommendation approved",
+"Öneri reddedildi": "Recommendation rejected",
+"analist": "analyst",
+"onaylayan": "approver",
+"Şablon": "Template",
+"Claude": "Claude",
+"Hatalı örnek (gösterim)": "Faulty example (demo)",
+"server": {
+"Geçersiz erişim anahtarı": "Invalid access key",
+"Bu işlem için '{}' rolü gerekir": "This action requires the '{}' role",
+"Öneri bulunamadı": "Recommendation not found",
+"Claude için ANTHROPIC_API_KEY tanımlı değil": "ANTHROPIC_API_KEY is not set for Claude",
+"Öneriyi hazırlayan kişi onaylayamaz": "The person who prepared the recommendation cannot approve it",
+"Bu öneri için karar zaten verilmiş": "This recommendation has already been decided",
+"Denetim kaydı bozulmuş veya öneri bu kayıtla uyuşmuyor": "The audit log is corrupted or the recommendation does not match it",
+"Bu sınırlarla en fazla %{} yenileme mümkün": "With these limits, at most {}% renewal is possible",
+"Banka faizi yok, önce 'python -m app.cli banka' çalıştırılmalı": "No bank rates; run 'python -m app.cli banka' first",
+"{}: en az {} haftalık geçmiş gerekir": "{}: at least {} weeks of history are needed",
+"Son hafta, rakip, politika faizi veya yaklaşan vade verisi eksik: {}": "Last week, competitor, policy rate or upcoming maturity data is missing: {}",
+"Ürünlerin son haftaları aynı değil, geriye dönük ölçüm yapılamaz": "Products do not share the same last weeks, so the backtest cannot run",
+"Politika faizi bütün haftaları kapsamıyor, geriye dönük ölçüm yapılamaz": "The policy rate does not cover every week, so the backtest cannot run",
+"{} sayı değil veya boş": "{} is empty or not a number",
+"{} aralık dışında: {}": "{} is out of range: {}",
+"tanımsız ürün: {}": "unknown product: {}",
+"week geçerli bir tarih değil": "week is not a valid date",
+"yenilenen tutar vadesi dolan tutardan büyük": "renewed amount exceeds maturing amount",
+"banka adı boş": "bank name is empty",
+"tanımsız teklif türü: {}": "unknown offer type: {}",
+"kaynak bağlantısı yok": "source link is missing",
+"fetched_on geçerli bir tarih değil": "fetched_on is not a valid date",
+"fetched_on ileri bir tarih": "fetched_on is in the future",
+"fazladan alan": "extra field",
+"tekrar eden satır": "duplicate row"
+}
+}
+</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const nf = (v, d = 1) => v.toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const pct = (v, d = 1) => (v < 0 ? "-%" : "%") + nf(Math.abs(v), d);
+const load = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* gizli pencere: tercih yalnızca bu sekmede kalır */ } };
+
+/* --- Dil: metinler Türkçe yazılır, İngilizcesi sayfanın başındaki sözlükten gelir --- */
+const EN = JSON.parse($("en").textContent);
+let lang = "tr";
+// İçinde değer olan metin sözlükte "...{}..." olarak aranır; çeviri {0}, {1} ile sırayı değiştirebilir.
+function T(s, ...v) {
+  const k = typeof s === "string" ? s : s.join("{}"); let i = 0;
+  return (lang === "en" ? EN[k] ?? k : k).replace(/\{(\d?)\}/g, (_, n) => v[n === "" ? i++ : +n]);
+}
+const productNames = s => lang === "en" ? s.replace(/(Kitle|Varlıklı) (\d+) gün/g, (_, a, d) => (a === "Kitle" ? "Mass " : "Affluent ") + d + "-day") : s;
+// Sunucunun Türkçe iletileri: sözlükteki "{}", iletinin değişen kısmına denk gelir.
+function server(s) {
+  if (lang === "tr") return s;
+  for (const [k, v] of Object.entries(EN.server)) {
+    const m = s.match(new RegExp("^" + k.split("{}").map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+)") + "$"));
+    if (m) { let i = 1; return productNames(v.replace(/\{\}/g, () => T(m[i++]).replace(/^(\d+),(\d+)$/, "$1.$2"))); }
+  }
+  return productNames(s);
+}
+const locale = () => lang === "en" ? "en-GB" : "tr-TR";
+const nf = (v, d = 1) => v.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
+const percent = s => lang === "en" ? s + "%" : "%" + s;
+const pct = (v, d = 1) => (v < 0 ? "-" : "") + percent(nf(Math.abs(v), d));
 const signed = (v, d = 2) => (v > 0 ? "+" : "") + nf(v, d);
-let key = "", user = null, rec = null, selected = null;
+const day = v => new Date(v).toLocaleDateString(locale());
+let key = "", user = null, rec = null, selected = null, overview = null, audit = null, bankData = null, attraction = null;
 
 // Sunucudan gelen her metin textContent ile yazılır; HTML olarak yorumlanmaz.
 function el(tag, text, props = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; return Object.assign(e, props); }
@@ -131,7 +351,7 @@ async function api(path, body) {
   const res = await fetch("/api" + path, { method: body ? "POST" : "GET",
     headers: { "X-API-Key": key, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "Girdi geçersiz veya sunucu hatası (" + res.status + ")");
+  if (!res.ok) throw new Error(typeof data?.detail === "string" ? server(data.detail) : T`Girdi geçersiz veya sunucu hatası (${res.status})`);
   return data;
 }
 async function guard(button, work) {
@@ -142,20 +362,20 @@ async function guard(button, work) {
 
 /* --- Grafik: tek seri çizgi, işaretli noktalar, üzerine gelince değer --- */
 function chart(target, pts, marks, fx, xName) {
-  const W = 480, H = 250, L = 44, R = 16, T = 18, B = 40, ns = "http://www.w3.org/2000/svg";
+  const W = 480, H = 250, L = 44, R = 16, top = 18, B = 40, ns = "http://www.w3.org/2000/svg";
   const s = (t, a, text) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; return e; };
   const all = [...pts, ...marks], xs = all.map(p => p.x), ys = all.map(p => p.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), pad = (Math.max(...ys) - Math.min(...ys)) * .15 || 1;
   const y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
-  const X = v => L + (v - x0) / (x1 - x0 || 1) * (W - L - R), Y = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": xName + " grafiği; değerler tabloda da var" });
+  const X = v => L + (v - x0) / (x1 - x0 || 1) * (W - L - R), Y = v => H - B - (v - y0) / (y1 - y0) * (H - top - B);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": T`${xName} grafiği; değerler tabloda da var` });
   for (let i = 0; i < 4; i++) { const v = y0 + (y1 - y0) * i / 3;
     svg.append(s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--line)" }), s("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }, nf(v))); }
   for (let i = 0; i < 4; i++) { const v = x0 + (x1 - x0) * i / 3; svg.append(s("text", { x: X(v), y: H - B + 18, "text-anchor": "middle" }, fx(v))); }
   svg.append(s("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle" }, xName),
     s("path", { d: "M" + pts.map(p => X(p.x) + " " + Y(p.y)).join("L"), fill: "none", stroke: "var(--s1)", "stroke-width": 2 }));
   marks.forEach(m => svg.append(s("circle", { cx: X(m.x), cy: Y(m.y), r: 6, fill: m.color, stroke: "var(--card)", "stroke-width": 2 })));
-  const cross = s("line", { y1: T, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", visibility: "hidden" }); svg.append(cross);
+  const cross = s("line", { y1: top, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", visibility: "hidden" }); svg.append(cross);
   svg.onpointermove = e => { const box = svg.getBoundingClientRect(), mx = (e.clientX - box.left) / box.width * W;
     const p = all.reduce((a, b) => Math.abs(X(b.x) - mx) < Math.abs(X(a.x) - mx) ? b : a);
     cross.setAttribute("x1", X(p.x)); cross.setAttribute("x2", X(p.x)); cross.setAttribute("visibility", "visible");
@@ -167,127 +387,154 @@ function chart(target, pts, marks, fx, xName) {
   $(target).replaceChildren(svg, legend);
 }
 const MARK = { yeni: ["Öneri", "var(--s1)"], eski: ["Mevcut faizler", "var(--s2)"] };
-const mark = (kind, x, y, tip) => ({ x, y, name: MARK[kind][0], color: MARK[kind][1], tip: MARK[kind][0] + "\n" + tip });
+const mark = (kind, x, y, tip) => ({ x, y, name: T(MARK[kind][0]), color: MARK[kind][1], tip: T(MARK[kind][0]) + "\n" + tip });
 
 function drawCurve() {
   const x = rec.result.lines.find(l => l.product_id === selected), pts = rec.result.curves[selected];
-  const tip = p => `Faiz ${pct(p.rate, 2)}\nKatkı ${nf(p.nii_mn)} mn TL\nYenileme ${pct(p.renewal_pct)}`;
-  $("curveTitle").textContent = x.name + ": hangi faiz ne kazandırıyor?";
+  const tip = p => [T`Faiz ${pct(p.rate, 2)}`, T`Katkı ${nf(p.nii_mn)} mn TL`, T`Yenileme ${pct(p.renewal_pct)}`].join("\n");
+  $("curveTitle").textContent = T`${productNames(x.name)}: hangi faiz ne kazandırıyor?`;
   chart("curve", pts.map(p => ({ x: p.rate, y: p.nii_mn, tip: tip(p) })), [
     mark("eski", x.current_rate, x.current_nii_mn, tip({ rate: x.current_rate, nii_mn: x.current_nii_mn, renewal_pct: x.current_renewal_pct })),
-    mark("yeni", x.new_rate, x.nii_mn, tip({ rate: x.new_rate, nii_mn: x.nii_mn, renewal_pct: x.renewal_pct }))], v => pct(v, 2), "Verilen faiz");
+    mark("yeni", x.new_rate, x.nii_mn, tip({ rate: x.new_rate, nii_mn: x.nii_mn, renewal_pct: x.renewal_pct }))], v => pct(v, 2), T("Verilen faiz"));
   [...$("lines").tBodies[0].children].forEach(t => t.classList.toggle("sel", t.dataset.id === selected));
 }
 function drawDecision() {
   const open = rec.status === "bekliyor", can = open && user.role === "onaylayan";
-  $("decisionInfo").textContent = !open ? "Bu öneri " + (rec.status === "onaylandi" ? "onaylandı." : "reddedildi.")
-    : can ? "Hazırlayan: " + rec.created_by + ". Kararın notunla birlikte denetim kaydına yazılır."
-    : "Onay bekliyor. Öneriyi hazırlayan kişi onaylayamaz; onaylayan rolündeki biri giriş yapmalı.";
+  $("decisionInfo").textContent = !open ? (rec.status === "onaylandi" ? T("Bu öneri onaylandı.") : T("Bu öneri reddedildi."))
+    : can ? T`Hazırlayan: ${rec.created_by}. Kararın notunla birlikte denetim kaydına yazılır.`
+    : T("Onay bekliyor. Öneriyi hazırlayan kişi onaylayamaz; onaylayan rolündeki biri giriş yapmalı.");
   $("decision").hidden = !can;
 }
 function drawResult() {
   const r = rec.result, a = r.total, b = r.current_total;
   $("result").hidden = false; $("explanation").replaceChildren();
   $("tiles").replaceChildren(...[
-    ["Net faiz katkısı, yıllık", nf(a.nii_mn) + " mn TL", "Mevcut faizlerle " + nf(b.nii_mn)],
-    ["Yenilenen mevduat", nf(a.volume_mn, 0) + " mn TL", "Mevcut faizlerle " + nf(b.volume_mn, 0)],
-    ["Yenileme oranı", pct(a.renewal_pct), "Hedef en az " + pct(r.inputs.target_pct, 0)],
-    ["Ek likiditenin yaklaşık bedeli", pct(r.shadow_price_pct, 2), "Tutulan ek 1 TL için yıllık. Faiz 25 bp adımla değiştiğinden gerçekleşen farklı olabilir."],
+    [T("Net faiz katkısı, yıllık"), T`${nf(a.nii_mn)} mn TL`, T`Mevcut faizlerle ${nf(b.nii_mn)}`],
+    [T("Yenilenen mevduat"), T`${nf(a.volume_mn, 0)} mn TL`, T`Mevcut faizlerle ${nf(b.volume_mn, 0)}`],
+    [T("Yenileme oranı"), pct(a.renewal_pct), T`Hedef en az ${pct(r.inputs.target_pct, 0)}`],
+    [T("Ek likiditenin yaklaşık bedeli"), pct(r.shadow_price_pct, 2), T("Tutulan ek 1 TL için yıllık. Faiz 25 bp adımla değiştiğinden gerçekleşen farklı olabilir.")],
   ].map(([l, v, s]) => { const d = el("div", null, { className: "card tile" }); d.append(el("span", l, { className: "muted" }), el("b", v), el("span", s, { className: "muted" })); return d; }));
   const bp = v => (v > 0 ? "+" : "") + v + " bp", shock = r.inputs.shock_bp;
-  $("recTitle").textContent = "Önerilen faizler (öneri " + rec.id + (shock ? ", piyasa " + bp(shock) + " senaryosu" : "") + ")";
-  $("stressInfo").textContent = (shock ? "Hareketler, seçilen " + bp(shock) + " senaryosunun üzerine eklenir. " : "")
-    + "Rakip faizi, FTP ve zorunlu karşılığa ödenen faiz birlikte aynı miktarda hareket eder.";
-  table("lines", ["Ürün", "Vadesi dolan, mn TL", "Rakip ort.", "Mevcut", "Önerilen", "Değişim, puan", "Marj, puan", "Yenileme", "Katkı, mn TL"],
-    r.lines.map(x => [x.name + (x.model_reliable ? "" : " (model güvenilmez, sabit)"), nf(x.amount_mn, 0), pct(x.market_rate, 2), pct(x.current_rate, 2),
+  $("recTitle").textContent = shock ? T`Önerilen faizler (öneri ${rec.id}, piyasa ${bp(shock)} senaryosu)` : T`Önerilen faizler (öneri ${rec.id})`;
+  $("stressInfo").textContent = (shock ? T`Hareketler, seçilen ${bp(shock)} senaryosunun üzerine eklenir.` + " " : "")
+    + T("Rakip faizi, FTP ve zorunlu karşılığa ödenen faiz birlikte aynı miktarda hareket eder.");
+  table("lines", ["Ürün", "Vadesi dolan, mn TL", "Rakip ort.", "Mevcut", "Önerilen", "Değişim, puan", "Marj, puan", "Yenileme", "Katkı, mn TL"].map(h => T(h)),
+    r.lines.map(x => [productNames(x.name) + (x.model_reliable ? "" : " " + T("(model güvenilmez, sabit)")), nf(x.amount_mn, 0), pct(x.market_rate, 2), pct(x.current_rate, 2),
       pct(x.new_rate, 2), signed(x.change_pp), nf(x.margin_pp, 2), pct(x.renewal_pct), nf(x.nii_mn)]))
     .forEach((t, i) => { const id = r.lines[i].product_id, go = () => { selected = id; drawCurve(); };
       t.className = "pick"; t.dataset.id = id; t.tabIndex = 0; t.onclick = go; t.onkeydown = e => { if (e.key === "Enter") go(); }; });
   selected = r.lines.some(x => x.product_id === selected) ? selected : r.lines[0].product_id;
-  const tip = p => `Yenileme ${pct(p.renewal_pct)}\nKatkı ${nf(p.nii_mn)} mn TL`;
+  const tip = p => [T`Yenileme ${pct(p.renewal_pct)}`, T`Katkı ${nf(p.nii_mn)} mn TL`].join("\n");
   chart("frontier", r.frontier.map(p => ({ x: p.renewal_pct, y: p.nii_mn, tip: tip(p) })),
-    [mark("eski", b.renewal_pct, b.nii_mn, tip(b)), mark("yeni", a.renewal_pct, a.nii_mn, tip(a))], v => pct(v, 0), "Toplam yenileme oranı");
+    [mark("eski", b.renewal_pct, b.nii_mn, tip(b)), mark("yeni", a.renewal_pct, a.nii_mn, tip(a))], v => pct(v, 0), T("Toplam yenileme oranı"));
   drawCurve();
-  table("stress", ["Piyasa hareketi", "Yenileme", "Yenilenen, mn TL", "Katkı, mn TL"], r.stress.map(s =>
-    [s.move_bp ? bp(s.move_bp) : shock ? "Seçilen senaryo" : "Değişim yok", pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
+  table("stress", ["Piyasa hareketi", "Yenileme", "Yenilenen, mn TL", "Katkı, mn TL"].map(h => T(h)), r.stress.map(s =>
+    [s.move_bp ? bp(s.move_bp) : shock ? T("Seçilen senaryo") : T("Değişim yok"), pct(s.renewal_pct), nf(s.volume_mn, 0), nf(s.nii_mn)]));
   drawDecision();
 }
-let bankData = null;
 const OFFER = { standart: "Standart", hosgeldin: "Kampanya, vadeli hesabı olmayana", belirtilmemis: "Sayfada belirtilmemiş" };
-const day = v => new Date(v).toLocaleDateString("tr-TR");
-function drawBanks() {
-  const seg = $("bankSegment").value, tenor = +$("bankTenor").value, same = r => r.segment === seg && r.tenor === tenor;
-  const ours = bankData.ours.find(same), banks = bankData.banks.filter(same);
-  $("attractResult").hidden = true; $("attractRate").value = ours ? ours.rate : "";
-  $("bankInfo").textContent = nf(bankData.ticket_tl[seg], 0) + " TL için brüt yıllık faiz, bankaların kendi sayfalarından. QNB'nin tablosu yatırılan tutara değil, bankadaki toplam portföye göredir.";
-  const rows = [...banks, ...(ours ? [{ ...ours, bank: "Biz (sentetik)", mine: true }] : [])].sort((a, b) => b.rate - a.rate);
-  table("banks", ["Banka", "Faiz", "Bugünkü faizimize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"], rows.map(b =>
-    [b.bank, pct(b.rate, 2), b.mine || !ours ? "" : signed(b.rate - ours.rate), b.mine ? "" : OFFER[b.offer], b.mine ? "" : day(b.fetched_on), ""]))
-    .forEach((t, i) => { const b = rows[i]; if (b.mine) t.className = "sel";
-      else t.lastChild.append(el("a", "Sayfa", { href: b.source_url, target: "_blank", rel: "noopener noreferrer" })); });
+function selectedBanks() {
+  const same = r => r.segment === $("bankSegment").value && r.tenor === +$("bankTenor").value;
+  return { ours: bankData.ours.find(same), banks: bankData.banks.filter(same) };
 }
-function drawAttraction(r) {
-  const names = { dusuk: "Düşük", orta: "Orta", yuksek: "Yüksek" }, e = r.existing;
+function pickBanks() { const { ours } = selectedBanks(); attraction = null; $("attractResult").hidden = true; $("attractRate").value = ours ? ours.rate : ""; drawBanks(); }
+function drawBanks() {
+  const { ours, banks } = selectedBanks();
+  $("bankInfo").textContent = T`${nf(bankData.ticket_tl[$("bankSegment").value], 0)} TL için brüt yıllık faiz, bankaların kendi sayfalarından. QNB'nin tablosu yatırılan tutara değil, bankadaki toplam portföye göredir.`;
+  const rows = [...banks, ...(ours ? [{ ...ours, bank: T("Biz (sentetik)"), mine: true }] : [])].sort((a, b) => b.rate - a.rate);
+  table("banks", ["Banka", "Faiz", "Bugünkü faizimize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"].map(h => T(h)), rows.map(b =>
+    [b.bank, pct(b.rate, 2), b.mine || !ours ? "" : signed(b.rate - ours.rate), b.mine ? "" : T(OFFER[b.offer]), b.mine ? "" : day(b.fetched_on), ""]))
+    .forEach((t, i) => { const b = rows[i]; if (b.mine) t.className = "sel";
+      else t.lastChild.append(el("a", T("Sayfa"), { href: b.source_url, target: "_blank", rel: "noopener noreferrer" })); });
+}
+function drawAttraction() {
+  const r = attraction, names = { dusuk: T("Düşük"), orta: T("Orta"), yuksek: T("Yüksek") }, e = r.existing;
   $("attractResult").hidden = false;
-  table("attractTable", ["Senaryo", "1 puan farkta geçen pay", "Çekilen, mn TL", "Bugünkü faizle gelen, mn TL", "Müşteri", "Çekilen paranın yıllık katkısı, mn TL", "Faizi değiştirmenin yıllık net etkisi, mn TL"],
-    r.scenarios.map(s => [names[s.name], pct(s.per_point_pct, 0), nf(s.volume_mn), nf(s.current_volume_mn), nf(s.customers, 0), signed(s.nii_mn, 1), s.net_nii_mn === null ? "Hesaplanamaz" : signed(s.net_nii_mn, 1)]));
+  table("attractTable", ["Senaryo", "1 puan farkta geçen pay", "Çekilen, mn TL", "Bugünkü faizle gelen, mn TL", "Müşteri", "Çekilen paranın yıllık katkısı, mn TL", "Faizi değiştirmenin yıllık net etkisi, mn TL"].map(h => T(h)),
+    r.scenarios.map(s => [names[s.name], pct(s.per_point_pct, 0), nf(s.volume_mn), nf(s.current_volume_mn), nf(s.customers, 0), signed(s.nii_mn, 1), s.net_nii_mn === null ? T("Hesaplanamaz") : signed(s.net_nii_mn, 1)]));
   const better = r.scenarios[0].banks.filter(b => b.advantage_pp > 0).map(b => b.bank);
   $("attractNotes").replaceChildren(...[
-    better.length ? "Faizimiz şu bankalardan yüksek: " + better.join(", ") + "." : "Bu faiz, okunan bankaların hiçbirinden yüksek değil, bu yüzden müşteri gelmez sayılır.",
-    `Marj ${signed(r.margin_pp)} puan. ${pct(r.break_even_rate, 2)} üzerindeki faizde, bu varsayımlarla yeni mevduatın net katkısı eksiye düşer.`,
-    e.model_reliable ? `Aynı faiz mevcut müşteriye de verilir: kalan para ${signed(e.volume_change_mn, 0)} mn TL, yıllık katkı ${signed(e.nii_change_mn, 1)} mn TL değişir. Net etki bunu içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.`
-      : "Bu ürünün yenileme modeli güvenilir değil, mevcut müşteri etkisi ve net etki hesaplanmadı.",
-    ...(e.extrapolated ? ["Faiz bugünkünden 3 puandan fazla farklı. Mevcut müşteri etkisi modelin denendiği aralığın dışında, güvenilirliği düşük."] : []),
-    `Varsayımlar: hedeflenen para bankalara eşit dağılır, müşteri başına ${nf(r.ticket_tl, 0)} TL, bir bankadan en fazla ${pct(r.cap_pct, 0)} gelir.`,
-    "Kampanya faizleri ilk vadeyle sınırlıdır. O bankaların mevcut müşterilerine verdiği gerçek faiz bilinmez, bu yüzden geçiş olduğundan az veya çok hesaplanabilir.",
+    better.length ? T`Faizimiz şu bankalardan yüksek: ${better.join(", ")}.` : T("Bu faiz, okunan bankaların hiçbirinden yüksek değil, bu yüzden müşteri gelmez sayılır."),
+    T`Marj ${signed(r.margin_pp)} puan. ${pct(r.break_even_rate, 2)} üzerindeki faizde, bu varsayımlarla yeni mevduatın net katkısı eksiye düşer.`,
+    e.model_reliable ? T`Aynı faiz mevcut müşteriye de verilir: kalan para ${signed(e.volume_change_mn, 0)} mn TL, yıllık katkı ${signed(e.nii_change_mn, 1)} mn TL değişir. Net etki bunu içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.`
+      : T("Bu ürünün yenileme modeli güvenilir değil, mevcut müşteri etkisi ve net etki hesaplanmadı."),
+    ...(e.extrapolated ? [T("Faiz bugünkünden 3 puandan fazla farklı. Mevcut müşteri etkisi modelin denendiği aralığın dışında, güvenilirliği düşük.")] : []),
+    T`Varsayımlar: hedeflenen para bankalara eşit dağılır, müşteri başına ${nf(r.ticket_tl, 0)} TL, bir bankadan en fazla ${pct(r.cap_pct, 0)} gelir.`,
+    T("Kampanya faizleri ilk vadeyle sınırlıdır. O bankaların mevcut müşterilerine verdiği gerçek faiz bilinmez, bu yüzden geçiş olduğundan az veya çok hesaplanabilir."),
   ].map(t => el("li", t)));
-  table("campaignTable", ["Senaryo", "Faiz herkese", "Yalnızca yeniye", "Kampanyanın kendi kârı, mn TL", "Bu kâr bitmeden en fazla faiz", "Bugünden kârlı en iyi faiz"],
-    r.scenarios.map(s => { const c = s.campaign; return [names[s.name], s.net_nii_mn === null ? "Hesaplanamaz" : signed(s.net_nii_mn, 1), signed(c.net_nii_mn, 1), signed(c.profit_mn, 1),
-      c.max_rate === null ? "Yok" : pct(c.max_rate, 2), c.best ? `${pct(c.best.rate, 2)} (${signed(c.best.net_nii_mn, 1)})` : "Yok"]; }));
+  table("campaignTable", ["Senaryo", "Faiz herkese", "Yalnızca yeniye", "Kampanyanın kendi kârı, mn TL", "Bu kâr bitmeden en fazla faiz", "Bugünden kârlı en iyi faiz"].map(h => T(h)),
+    r.scenarios.map(s => { const c = s.campaign; return [names[s.name], s.net_nii_mn === null ? T("Hesaplanamaz") : signed(s.net_nii_mn, 1), signed(c.net_nii_mn, 1), signed(c.profit_mn, 1),
+      c.max_rate === null ? T("Yok") : pct(c.max_rate, 2), c.best ? `${pct(c.best.rate, 2)} (${signed(c.best.net_nii_mn, 1)})` : T("Yok")]; }));
   const win = r.scenarios.filter(s => s.campaign.best).length;
-  $("campaignText").textContent = (win === 0 ? `Bu varsayımlarla hiçbir senaryoda ${pct(r.current_rate, 2)} olan bugünkü faizden daha kârlı bir kampanya yok. `
-      : win < r.scenarios.length ? "Bazı senaryolarda, denenen faizler arasında bugünden daha kârlı bir kampanya faizi var, sonuç geçiş varsayımına bağlı. " : "Üç senaryoda da bugünden daha kârlı bir kampanya faizi var. ")
-    + (r.rate > r.current_rate && r.scenarios.some(s => s.current_volume_mn > 0) ? "Bugünkü faiz bazı bankalardan zaten yüksek. O bankalardan gelecek paraya da kampanya faizi ödenince marj düşer. " : "")
-    + `Zaten kalacak mevduatın %${r.leak_pct.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} kadarının kampanyaya kaydığı varsayılır.`;
+  $("campaignText").textContent = [
+    win === 0 ? T`Bu varsayımlarla hiçbir senaryoda ${pct(r.current_rate, 2)} olan bugünkü faizden daha kârlı bir kampanya yok.`
+      : win < r.scenarios.length ? T("Bazı senaryolarda, denenen faizler arasında bugünden daha kârlı bir kampanya faizi var, sonuç geçiş varsayımına bağlı.") : T("Üç senaryoda da bugünden daha kârlı bir kampanya faizi var."),
+    ...(r.rate > r.current_rate && r.scenarios.some(s => s.current_volume_mn > 0) ? [T("Bugünkü faiz bazı bankalardan zaten yüksek. O bankalardan gelecek paraya da kampanya faizi ödenince marj düşer.")] : []),
+    T`Zaten kalacak mevduatın ${percent(r.leak_pct.toLocaleString(locale(), { maximumFractionDigits: 2 }))} kadarının kampanyaya kaydığı varsayılır.`].join(" ");
 }
-async function loadAudit() {
-  const a = await api("/audit");
-  $("chain").textContent = a.chain.valid ? "✓ Zincir sağlam, " + a.chain.count + " kayıt" : "✕ Zincir " + a.chain.broken_at + ". kayıtta bozulmuş";
-  if (a.altered.length) $("chain").textContent += ". ✕ Denetim kaydıyla uyuşmayan öneri: " + a.altered.join(", ");
-  table("audit", ["No", "Zaman", "Kişi", "İşlem", "Ayrıntı", "Özet"], a.entries.map(e =>
-    [e.seq, new Date(e.ts).toLocaleString("tr-TR"), e.actor, e.action, e.payload.length > 90 ? e.payload.slice(0, 90) + "…" : e.payload, e.hash.slice(0, 12)]));
+const ACTION = { oneri_olusturuldu: "Öneri oluşturuldu", aciklama_uretildi: "Gerekçe üretildi", oneri_onaylandi: "Öneri onaylandı", oneri_reddedildi: "Öneri reddedildi" };
+const ROLE = { analist: "analist", onaylayan: "onaylayan" };
+async function loadAudit() { audit = await api("/audit"); drawAudit(); }
+function drawAudit() {
+  const a = audit;
+  $("chain").textContent = (a.chain.valid ? T`✓ Zincir sağlam, ${a.chain.count} kayıt` : T`✕ Zincir ${a.chain.broken_at}. kayıtta bozulmuş`)
+    + (a.altered.length ? ". " + T`✕ Denetim kaydıyla uyuşmayan öneri: ${a.altered.join(", ")}` : "");
+  table("audit", ["No", "Zaman", "Kişi", "İşlem", "Ayrıntı", "Özet"].map(h => T(h)), a.entries.map(e =>
+    [e.seq, new Date(e.ts).toLocaleString(locale()), e.actor, T(ACTION[e.action] ?? e.action), e.payload.length > 90 ? e.payload.slice(0, 90) + "…" : e.payload, e.hash.slice(0, 12)]));
+}
+function drawOverview() {
+  const o = overview, policy = o.assumptions.policy_rate;
+  $("who").textContent = user.name + " (" + T(ROLE[user.role]) + ")";
+  const names = { sablon: "Şablon", claude: "Claude", hatali_ornek: "Hatalı örnek (gösterim)" }, chosen = $("provider").value;
+  $("provider").replaceChildren(...o.providers.map(p => el("option", T(names[p]), { value: p }))); if (chosen) $("provider").value = chosen;
+  table("backtest", ["Ürün", "Model", "Geçmiş ortalama", "Faiz duyarlılığı"].map(h => T(h)), o.backtest.map(b => [productNames(b.name), nf(b.model_error_pp), nf(b.naive_error_pp), nf(b.sensitivity, 2)]));
+  $("dataInfo").textContent = T`${nf(o.row_count, 0)} satır yüklendi, ${o.quarantine.length} satır karantinada. Son hafta: ${day(o.last_week)}.`
+    + (policy ? " " + T`TCMB politika faizi ${pct(policy.rate, 2)}, ${day(policy.effective_date)} tarihinden beri.` : "");
+  table("quarantine", ["Dosya", "Satır", "Sebep"].map(h => T(h)), o.quarantine.map(q => [q.source, q.row_no, server(q.reason)]));
 }
 
+/* --- Dil ve tema seçimi --- */
+const fixedTexts = [document.title];  // sayfanın sabit metinleri: [düğüm, Türkçesi]
+for (const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT); w.nextNode();) {
+  const text = w.currentNode.data.trim(); if (text) fixedTexts.push([w.currentNode, text]);
+}
+const redraw = [];  // demo kendi metinlerini buraya ekler
+function setLanguage(next) {
+  lang = next; save("lang", lang); document.documentElement.lang = lang;
+  document.title = T(fixedTexts[0]); fixedTexts.slice(1).forEach(([node, text]) => { node.data = T(text); });
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  $("error").textContent = ""; drawTheme(); redraw.forEach(f => f());
+  if (!audit) return;
+  drawOverview(); drawBanks(); if (attraction) drawAttraction(); if (rec) drawResult(); drawAudit();
+}
+function drawTheme() { $("theme").textContent = document.documentElement.dataset.theme === "dark" ? T("☀ Açık tema") : T("☾ Koyu tema"); }
+$("theme").onclick = () => { const d = document.documentElement.dataset; d.theme = d.theme === "dark" ? "light" : "dark"; save("theme", d.theme); drawTheme(); };
+document.querySelectorAll("[data-lang]").forEach(b => { b.onclick = () => setLanguage(b.dataset.lang); });
+
 $("login").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {
-  key = $("key").value.trim(); const o = await api("/overview"); user = o.user;
-  $("login").hidden = true; $("app").hidden = false; $("key").value = "";
-  $("who").textContent = user.name + " (" + user.role + ")"; $("scenario").hidden = user.role !== "analist";
-  const names = { sablon: "Şablon", claude: "Claude", hatali_ornek: "Hatalı örnek (gösterim)" };
-  $("provider").replaceChildren(...o.providers.map(p => el("option", names[p], { value: p })));
-  table("backtest", ["Ürün", "Model", "Geçmiş ortalama", "Faiz duyarlılığı"], o.backtest.map(b => [b.name, nf(b.model_error_pp), nf(b.naive_error_pp), nf(b.sensitivity, 2)]));
-  $("dataInfo").textContent = nf(o.row_count, 0) + " satır yüklendi, " + o.quarantine.length + " satır karantinada. Son hafta: " + new Date(o.last_week).toLocaleDateString("tr-TR")
-    + (o.assumptions.policy_rate ? ". TCMB politika faizi " + pct(o.assumptions.policy_rate.rate, 2) + ", " + new Date(o.assumptions.policy_rate.effective_date).toLocaleDateString("tr-TR") + " tarihinden beri." : "");
-  table("quarantine", ["Dosya", "Satır", "Sebep"], o.quarantine.map(q => [q.source, q.row_no, q.reason]));
-  bankData = await api("/bank-rates"); drawBanks();
+  key = $("key").value.trim(); overview = await api("/overview"); user = overview.user;
+  $("login").hidden = true; $("app").hidden = false; $("key").value = ""; $("scenario").hidden = user.role !== "analist"; drawOverview();
+  bankData = await api("/bank-rates"); pickBanks();
   rec = await api("/recommendations/latest"); if (rec) drawResult(); await loadAudit(); }); };
 $("scenario").onsubmit = e => { e.preventDefault(); guard($("run"), async () => {
   rec = await api("/recommendations", { target_pct: +$("target").value, max_change: +$("change").value, shock_bp: +$("shock").value });
   drawResult(); await loadAudit(); }); };
-$("bankSegment").onchange = $("bankTenor").onchange = drawBanks;
-$("attract").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => drawAttraction(
-  await api("/attraction", { segment: $("bankSegment").value, tenor: +$("bankTenor").value, rate: +$("attractRate").value, pool_mn: +$("pool").value, leak_pct: +$("leak").value }))); };
+$("bankSegment").onchange = $("bankTenor").onchange = pickBanks;
+$("attract").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {
+  attraction = await api("/attraction", { segment: $("bankSegment").value, tenor: +$("bankTenor").value, rate: +$("attractRate").value, pool_mn: +$("pool").value, leak_pct: +$("leak").value }); drawAttraction(); }); };
 $("explain").onclick = () => guard($("explain"), async () => {
-  const id = rec.id, out = await api(`/recommendations/${id}/explanation`, { provider: $("provider").value });
-  if (rec.id !== id) return;
+  const id = rec.id, asked = lang, out = await api(`/recommendations/${id}/explanation`, { provider: $("provider").value, lang });
+  if (rec.id !== id || lang !== asked) return;
   const nodes = [];
   out.attempts.filter(a => a.errors.length).forEach((a, i) => { const d = el("div", null, { className: "note bad" }), ul = el("ul");
-    a.errors.forEach(x => ul.append(el("li", x))); d.append(el("b", "✕ " + (i + 1) + ". deneme reddedildi"), ul); nodes.push(d); });
+    a.errors.forEach(x => ul.append(el("li", x))); d.append(el("b", T`✕ ${i + 1}. deneme reddedildi`), ul); nodes.push(d); });
   const ok = el("div", null, { className: "note" }), ul = el("ul"); out.claims.forEach(c => ul.append(el("li", c.text)));
-  ok.append(el("b", out.fallback ? "✓ Yerine denetimden geçen şablon metni gösteriliyor" : "✓ Denetimden geçti"), ul); nodes.push(ok);
+  ok.append(el("b", out.fallback ? T("✓ Yerine denetimden geçen şablon metni gösteriliyor") : T("✓ Denetimden geçti")), ul); nodes.push(ok);
   $("explanation").replaceChildren(...nodes); await loadAudit(); });
 $("decision").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {
   const d = await api(`/recommendations/${rec.id}/decision`, { decision: e.submitter.value, note: $("note").value });
   rec.status = d.status; $("note").value = ""; drawDecision(); await loadAudit(); }); };
+{ const asked = new URLSearchParams(location.search).get("lang"); setLanguage(["tr", "en"].includes(asked) ? asked : load("lang") === "en" ? "en" : "tr"); }
 </script>
 </body>
 </html>

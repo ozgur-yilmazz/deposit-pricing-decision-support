@@ -60,6 +60,7 @@ class DecisionIn(BaseModel):
 
 class ExplainIn(BaseModel):
     provider: Literal["sablon", "claude", "hatali_ornek"] = "sablon"
+    lang: Literal["tr", "en"] = "tr"
 
 
 @app.middleware("http")
@@ -164,10 +165,10 @@ def create_explanation(rec_id: int, body: ExplainIn, conn: Conn, user: User):
     providers = explain.available_providers()
     if body.provider not in providers:
         raise HTTPException(409, "Claude için ANTHROPIC_API_KEY tanımlı değil")
-    out = explain.explain(result, providers[body.provider]())
+    out = explain.explain(result, providers[body.provider](), body.lang)
     with security.transaction(conn):
         security.audit(conn, user["name"], "aciklama_uretildi", {
-            "id": rec_id, "istenen": body.provider, "gosterilen": out["provider"],
+            "id": rec_id, "istenen": body.provider, "dil": body.lang, "gosterilen": out["provider"],
             "reddedilen_deneme": sum(bool(a["errors"]) for a in out["attempts"]),
         })
     return out

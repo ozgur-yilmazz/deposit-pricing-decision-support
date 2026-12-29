@@ -37,6 +37,7 @@ RATE_STEP = 0.25        # Fiyat ızgarası: 25 baz puan
 HOLDOUT_WEEKS = 13      # Geriye dönük testte modele gösterilmeyen son haftalar
 
 SEGMENTS = {"kitle": "Kitle", "varlikli": "Varlıklı"}
+SEGMENTS_EN = {"kitle": "Mass", "varlikli": "Affluent"}
 TENORS = (32, 92, 181)
 PRODUCTS = {
     f"{seg}_{t}": {"segment": seg, "tenor": t, "name": f"{label} {t} gün"}

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import explain, pricing
+from app import explain, language, pricing
 from app.explain import Explanation, TemplateProvider
 
 
@@ -23,7 +23,7 @@ def test_template_passes_its_own_check(result):
 
 @pytest.mark.parametrize("raw,expected", [("34,50", (34.5, 2)), ("2.865,1", (2865.1, 1)), ("1.250", (1250, 0)), ("-8,2", (-8.2, 1))])
 def test_turkish_numbers(raw, expected):
-    assert explain.parse_number(raw) == pytest.approx(expected)
+    assert language.parse_tr(raw) == pytest.approx(expected)
 
 
 def mutate(change):
@@ -69,7 +69,7 @@ def test_verifier_catches(result, change, expected):
 def test_swapped_meanings_are_caught(result):
     """Sayılar doğru ve atıflı olsa bile önerilen faiz ile rakip faizi yer değiştiremez."""
     x = result["lines"][0]
-    new, market = (f"%{explain._tr(x[k], 2)}" for k in ("new_rate", "market_rate"))
+    new, market = (f"%{language._tr_number(x[k], 2)}" for k in ("new_rate", "market_rate"))
 
     def swap_all(claims):
         claims[0].text = claims[0].text.replace(new, "@").replace(market, new).replace("@", market)
@@ -82,14 +82,14 @@ def test_swapped_meanings_are_caught(result):
 
 def test_comment_labels(result):
     x = result["lines"][0]
-    new = f"%{explain._tr(x['new_rate'], 2)}"
+    new = f"%{language._tr_number(x['new_rate'], 2)}"
 
     def check(text):
         return mutate(lambda c: setattr(c[0], "text", f"{c[0].text} {text}"))(result)
     assert check(f"Önerilen faiz {new} ile rekabet baskısı belirgindir.") == ""
     assert "hemen önünde" in check(f"Rakip ortalaması önerilen faizle aynı olup {new} seviyesindedir.")
     if x["change_pp"] < 0:
-        assert "kaynaklarda yok" in check(f"Faiz değişimi {explain._tr(-x['change_pp'], 2)} puan.")
+        assert "kaynaklarda yok" in check(f"Faiz değişimi {language._tr_number(-x['change_pp'], 2)} puan.")
 
 
 def test_risk_sentence_names_the_scenario(conn):
@@ -135,3 +135,77 @@ def test_provider_crash_does_not_break_screen(result):
         def generate(self, *a):
             raise TimeoutError
     assert explain.explain(result, Broken())["fallback"]
+
+
+# --- İngilizce: aynı kurallar -----------------------------------------------------------
+
+def draft_en(result):
+    facts = explain.build_facts(result, "en")
+    return facts, TemplateProvider().generate(facts, result, [], "en")
+
+
+def errors_en(result, change):
+    facts, d = draft_en(result)
+    change(d.claims)
+    return " | ".join(explain.verify(d, facts, result, "en"))
+
+
+def test_english_template_passes_and_has_no_turkish(result):
+    facts, d = draft_en(result)
+    assert explain.verify(d, facts, result, "en") == []
+    text = " ".join(c.text for c in d.claims) + " ".join(f["label"] for f in facts.values())
+    assert not set(text) & set("çğıöşüÇĞİÖŞÜ") and "Kitle" not in text and "puan" not in text
+
+
+@pytest.mark.parametrize("raw,expected", [("34.50", (34.5, 2)), ("2,865.1", (2865.1, 1)), ("1,250", (1250, 0)), ("-8.2", (-8.2, 1))])
+def test_english_numbers(raw, expected):
+    assert language.parse_en(raw) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("text,expected", [
+    (" Contribution 999.9 mn TL.", "not in the cited"),
+    (" Around 34 in total.", "without a unit"),
+    (" Expected renewal 62,4%.", "unreadable"),
+    (" Close to forty percent.", "as a word"),
+    (" The term is 45 days.", "wrong term"),
+    (" The 45-day term matters.", "wrong term"),
+    (" The rate should go elsewhere.", "direction or negation"),
+    (" Raising it helps.", "direction or negation"),
+    (" A lower rate fits better.", "direction or negation"),
+    (" This isn't right.", "direction or negation"),
+    (" This is not right.", "direction or negation"),
+    (" We recommend another rate.", "direction or negation"),
+])
+def test_english_verifier_catches(result, text, expected):
+    assert expected in errors_en(result, lambda c: setattr(c[0], "text", c[0].text + text))
+
+
+def test_english_meaning_and_omissions(result):
+    x = result["lines"][0]
+    new, market = f"{x['new_rate']:.2f}%", f"{x['market_rate']:.2f}%"
+    swapped = errors_en(result, lambda c: setattr(c[0], "text", c[0].text.replace(f"Competitor average {market}", f"Competitor average {new}")))
+    assert f"'{new}' must directly follow 'recommended rate'" in swapped
+    assert errors_en(result, lambda c: setattr(c[0], "text", f"{c[0].text} Recommended rate {new} is close to the market.")) == ""
+    assert "Risk scenario" in errors_en(result, lambda c: c.pop())
+    assert "engine decision" in errors_en(result, lambda c: setattr(c[0], "text", "x" + c[0].text))
+
+
+@pytest.mark.parametrize("lang", ["tr", "en"])
+def test_a_text_in_the_other_language_is_rejected(result, lang):
+    other = "en" if lang == "tr" else "tr"
+    facts = explain.build_facts(result, lang)
+    assert explain.verify(TemplateProvider().generate(facts, result, [], other), facts, result, lang)
+
+
+def test_english_fallback_and_prompt(result):
+    out = explain.explain(result, explain.FaultyProvider(), "en")
+    problems = " | ".join(out["attempts"][0]["errors"])
+    assert out["fallback"] and all(x in problems for x in ("not in the cited", "engine decision", "Risk scenario"))
+    sent = []
+
+    def parse(**kw):
+        sent.append(kw)
+        return SimpleNamespace(stop_reason="end_turn", parsed_output=draft_en(result)[1])
+    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=parse)))
+    assert explain.explain(result, explain.ClaudeProvider(client), "en")["provider"] == "claude"
+    assert "in English" in sent[0]["system"] and "ready_sentences" in sent[0]["messages"][0]["content"]

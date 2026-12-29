@@ -1,5 +1,7 @@
 # Mevduat Fiyatlama Karar Destek
 
+**Türkçe** | [English](README.en.md)
+
 Vadesi dolan mevduat için bankanın hangi faizi vermesi gerektiğini öneren küçük bir karar destek sistemi. Likidite hedefini tutturan seçenekler içinde en yüksek net faiz katkısını arar, gerekçesini yazar ve kararı onaya sunar.
 
 **Müşteri ve mevduat verisi sentetiktir.** Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
@@ -45,6 +47,8 @@ Kurallar bilerek katıdır: doğru bir cümle farklı sözcüklerle yazıldığ�
 Hata varsa model hatayı görüp bir kez daha dener. Yine geçemezse kural tabanlı şablon gösterilir. Ekrandaki "Hatalı örnek" seçeneği bu akışı bilerek bozuk bir metinle gösterir:
 
 ![Denetim](docs/denetim.png)
+
+Ekran, gerekçe ve bu denetim Türkçe ve İngilizce çalışır. Her dilin sayı biçimi, cümleleri ve yasak sözcükleri `app/language.py` içindedir.
 
 **Sınırı:** Denetim sayıları, adlarını ve bilinen yön sözcüklerini kapsar. "Rakip agresif davranıyor" gibi sayısız bir yorumun doğruluğunu ölçemez. Son kararı bu yüzden insan verir.
 
