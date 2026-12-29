@@ -21,7 +21,7 @@ CSV'ler ──> ingest.py ──> SQLite ──> model.py ──> pricing.py ─
 
 | Katman | Görevi | Tasarım kararı |
 |---|---|---|
-| Veri hattı | CSV'yi doğrular, yükler | Bozuk satır silinmez, sebebiyle karantinaya alınır. Yükleme tek işlemdir ve tekrarlanabilir. Bir ürünün son hafta veya rakip verisi eksikse öneri üretilmez. TCMB dosyasında tek bozuk satır bile yüklemeyi durdurur, çünkü atlanan bir karar eski faizin kullanılması demektir. |
+| Veri hattı | CSV'yi doğrular, yükler | Bozuk satır silinmez, sebebiyle karantinaya alınır. Yükleme tek işlemdir ve tekrarlanabilir. Bir ürünün son hafta veya rakip verisi eksikse öneri üretilmez. TCMB dosyasında doğrulamadan geçmeyen tek satır bile yüklemeyi durdurur, çünkü atlanan bir karar eski faizin kullanılması demektir. |
 | SQL | Rakip ortalaması, faiz farkı, son hafta | Hesap `sql/schema.sql` içindeki görünümlerde, tek yerde durur. |
 | Model | Faiz farkından yenileme oranını tahmin eder | İki katsayılı lojistik eğri. Karar verene sözle anlatılabilir. |
 | Fiyatlama | Hedefi tutturan en kârlı faiz setini arar | Lagrange çarpanı, ardından bir ve iki ürünlük iyileştirme. Çarpan ek likiditenin yaklaşık bedelini verir. |
@@ -66,7 +66,7 @@ Modele gösterilmeyen son 13 haftada yenileme tahmininin ortalama hatası ürün
 
 Fiyatlama motoru testlerde dört ürünün bütün faiz birleşimleriyle karşılaştırılır; en iyi sonuçtan en fazla %1 geride kalabilir. Yöntem yaklaşıktır, her veri için en iyiyi garanti etmez.
 
-Aynı 13 haftada motor, o günkü faizlerle aynı yenileme hedefini kullansaydı yıllık net katkı ortalama 7,9 mn TL daha yüksek olurdu. Hedef tahminle konur, fark ise sentetik verinin bilinen davranışıyla ölçülür: gerçekleşen yenileme de 0,04 ile 0,20 puan daha yüksek çıkar. FTP her hafta, o gün yürürlükte olan TCMB politika faizinden hesaplanır. Geçmiş faizler rastgele üretildiği için bu, gerçek bir fiyatlama ekibine karşı kazanç anlamına gelmez.
+Aynı 13 haftada motor, o günkü faizlerle aynı yenileme hedefini kullansaydı yıllık net katkı ortalama 7,9 mn TL daha yüksek olurdu. Hedef tahminle konur, fark ise sentetik verinin bilinen davranışıyla ölçülür: bu davranışa göre beklenen yenileme de 0,04 ile 0,20 puan daha yüksek çıkar. FTP her hafta, o gün yürürlükte olan TCMB politika faizinden hesaplanır. Geçmiş faizler rastgele üretildiği için bu, gerçek bir fiyatlama ekibine karşı kazanç anlamına gelmez.
 
 ## Varsayımlar
 
@@ -83,7 +83,7 @@ Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/co
 
 ## Bilinen sınırlar
 
-- TCMB dosyası canlı bağlantı değildir. Yeni bir karardan sonra dosyaya satır eklenip `python -m app.cli yukle` çalıştırılmalıdır.
+- TCMB dosyası canlı bağlantı değildir. Yeni bir karardan sonra dosyaya satır eklenip `python -m app.cli yukle` çalıştırılmalıdır. Öneri, son mevduat haftasında yürürlükte olan faizi kullanır: yeni karar, mevduat verisi o tarihe ulaşınca yansır. Dosyaya hiç yazılmamış veya biçimi doğru ama değeri yanlış yazılmış bir karar fark edilmez.
 - Net katkı yıllıklandırılmıştır. Stopaj, sigorta primi ve operasyon maliyeti yoktur.
 - Faizi biz belirlediğimiz için gerçek veride neden sonuç ilişkisi karışabilir. Canlıda küçük kontrollü fiyat denemeleri gerekir.
 - Rakibin bizim fiyatımıza tepkisi modellenmez.

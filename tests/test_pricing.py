@@ -100,6 +100,12 @@ def test_rounding_at_the_limit_does_not_loop_forever():
         assert pricing.optimize(fixed, target, 1.5)[0] == [36, 36, 36]
 
 
+def test_policy_backtest_needs_a_policy_rate_every_week(conn):
+    conn.execute("DELETE FROM policy_rates WHERE effective_date < '2026-10-23'")
+    with pytest.raises(DataIncomplete, match="Politika faizi"):
+        pricing.policy_backtest(conn, synth.TRUE_PARAMS)
+
+
 def test_missing_policy_rate_stops_pricing(conn):
     conn.execute("DELETE FROM policy_rates")
     with pytest.raises(DataIncomplete, match="politika faizi"):

@@ -6,7 +6,7 @@ import csv
 import json
 import math
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -63,12 +63,10 @@ def _policy(row: dict) -> tuple:
         effective = datetime.strptime(row["Tarih"] or "", "%d.%m.%Y").date().isoformat()
     except ValueError:
         raise ValueError("Tarih gün.ay.yıl biçiminde değil")
+    # Karar, açıklandıktan birkaç gün sonra yürürlüğe girer. Daha ilerisi yazım hatasıdır (2026 yerine 2062).
+    if effective > (date.today() + timedelta(days=7)).isoformat():
+        raise ValueError("Tarih çok ileride")
     return effective, _number(row, "Borç Verme", 1, 100)
-
-
-def read_policy_file() -> list[tuple]:
-    with config.POLICY_FILE.open(encoding="utf-8", newline="") as f:
-        return [_policy(row) for row in csv.DictReader(f)]
 
 
 # kaynak -> (satır doğrulayıcı, birincil anahtarın sütun sayısı)
@@ -78,32 +76,51 @@ RULES: dict[str, tuple[Callable[[dict], tuple], int]] = {
 }
 
 
+def _read(source: str, path: Path) -> tuple[list[tuple], list[tuple]]:
+    """Dosyayı doğrular: (geçerli kayıtlar, sebebiyle bozuk satırlar)."""
+    validate, key_len = RULES[source]
+    good, bad, seen = [], [], set()
+    with path.open(encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        names = reader.fieldnames or []
+        if len(names) != len(set(names)):  # DictReader ilk sütunu sessizce ezer
+            raise ValueError(f"{source}: aynı sütun adı iki kez var, eski veri korunur")
+        for row_no, row in enumerate(reader, start=2):  # 1. satır başlık
+            try:
+                if None in row:  # ondalık virgül "12,5" iki alana bölünür
+                    raise ValueError("fazladan alan")
+                record = validate(row)
+                if record[:key_len] in seen:
+                    raise ValueError("tekrar eden satır")
+                seen.add(record[:key_len])
+                good.append(record)
+            except ValueError as err:
+                bad.append((source, row_no, str(err), json.dumps(row, ensure_ascii=False)))
+    if not good:
+        raise ValueError(f"{source}: geçerli satır yok, eski veri korunur")
+    return good, bad
+
+
+def read_policy_file() -> list[tuple]:
+    """Eksik bir faiz kararı, eski faizin sessizce kullanılması demektir: karantina yetmez, okuma durur."""
+    good, bad = _read("policy_rates", config.POLICY_FILE)
+    if bad:
+        raise ValueError(f"policy_rates: {bad[0][1]}. satır bozuk ({bad[0][2]}), eski veri korunur")
+    if good != sorted(good):
+        raise ValueError("policy_rates: tarihler eskiden yeniye sıralı değil, eski veri korunur")
+    return good
+
+
 def load(conn: sqlite3.Connection, folder: Path) -> dict[str, dict[str, int]]:
     """Bütün dosyaları tek işlemde yükler: biri hata verirse hiçbiri değişmez."""
     summary = {}
     conn.execute("BEGIN IMMEDIATE")
     try:
         for source in SOURCES:
-            validate, key_len = RULES[source]
-            good, bad, seen = [], [], set()
-            path = config.POLICY_FILE if source == "policy_rates" else folder / f"{source}.csv"
-            with path.open(encoding="utf-8", newline="") as f:
-                for row_no, row in enumerate(csv.DictReader(f), start=2):  # 1. satır başlık
-                    try:
-                        if None in row:  # ondalık virgül "12,5" iki alana bölünür
-                            raise ValueError("fazladan alan")
-                        record = validate(row)
-                        if record[:key_len] in seen:
-                            raise ValueError("tekrar eden satır")
-                        seen.add(record[:key_len])
-                        good.append(record)
-                    except ValueError as err:
-                        bad.append((source, row_no, str(err), json.dumps(row, ensure_ascii=False)))
-            if not good:
-                raise ValueError(f"{source}: geçerli satır yok, eski veri korunur")
-            # Eksik bir faiz kararı, eski faizin sessizce kullanılması demektir: karantina yetmez.
-            if source == "policy_rates" and bad:
-                raise ValueError(f"policy_rates: {bad[0][1]}. satır bozuk ({bad[0][2]}), eski veri korunur")
+            if source == "policy_rates":
+                good, bad = read_policy_file(), []
+            else:
+                good, bad = _read(source, folder / f"{source}.csv")
             # source sabit listeden gelir, kullanıcı girdisi değildir.
             conn.execute(f"DELETE FROM {source}")
             conn.execute("DELETE FROM quarantine WHERE source = ?", (source,))

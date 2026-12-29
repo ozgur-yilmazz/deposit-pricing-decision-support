@@ -193,6 +193,8 @@ def policy_backtest(conn: sqlite3.Connection, true_params: dict, max_change: flo
               for pid, h in past.items()}
     if len({tuple(r["week"] for r in h[-weeks:]) for h in past.values()}) > 1:
         raise DataIncomplete("Ürünlerin son haftaları aynı değil, geriye dönük ölçüm yapılamaz")
+    if any(r["policy_rate"] is None for h in past.values() for r in h[-weeks:]):
+        raise DataIncomplete("Politika faizi bütün haftaları kapsamıyor, geriye dönük ölçüm yapılamaz")
     out = []
     for i in range(-weeks, 0):
         def portfolio(by_product):

@@ -38,7 +38,7 @@ def generate(out: Path, seed: int = 7) -> None:
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
     # Tek gerçek seri: mevduat faizleri, o hafta yürürlükteki TCMB politika faizinin çevresinde üretilir.
-    decisions = sorted(read_policy_file())
+    decisions = read_policy_file()
     deposits, competitors = [], []
     for w in range(WEEKS):
         week = (LAST_WEEK - timedelta(weeks=WEEKS - 1 - w)).isoformat()

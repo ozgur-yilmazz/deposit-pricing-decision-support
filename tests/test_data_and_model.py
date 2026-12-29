@@ -1,4 +1,5 @@
 import shutil
+from datetime import date, timedelta
 
 import pytest
 
@@ -92,7 +93,8 @@ def test_each_week_uses_the_policy_rate_in_force(conn):
     assert policy_in(conn, "2026-10-26") == 36.0
 
 
-@pytest.mark.parametrize("line", ["2026-12-11,35.00", "11.12.2026,3500", "11.12.2026,35,00", "23.10.2026,35.00"])
+@pytest.mark.parametrize("line", ["2026-12-11,35.00", "11.12.2026,3500", "11.12.2026,35,00", "23.10.2026,35.00",
+                                  "11.12.2062,35.00"])
 def test_bad_policy_row_stops_the_load(conn, raw, tmp_path, monkeypatch, line):
     """Bozuk karar satırı atlansaydı eski faiz sessizce kullanılırdı."""
     before = dump(conn)
@@ -102,3 +104,33 @@ def test_bad_policy_row_stops_the_load(conn, raw, tmp_path, monkeypatch, line):
     with pytest.raises(ValueError, match="policy_rates: 14. satır"):
         ingest.load(conn, raw)
     assert dump(conn) == before
+    with pytest.raises(ValueError, match="policy_rates: 14. satır"):  # veri üretimi de aynı denetimden geçer
+        synth.generate(tmp_path / "raw")
+
+
+def test_repeated_column_name_stops_the_load(conn, raw, tmp_path, monkeypatch):
+    before = dump(conn)
+    path = tmp_path / "policy.csv"
+    path.write_text("Tarih,Borç Verme,Borç Verme\n23.10.2026,36.00,38.00\n", encoding="utf-8")
+    monkeypatch.setattr(config, "POLICY_FILE", path)
+    with pytest.raises(ValueError, match="iki kez"):
+        ingest.load(conn, raw)
+    assert dump(conn) == before
+
+
+def test_policy_decision_may_start_within_a_week():
+    """Açıklanan karar dosyaya hemen yazılabilir; bir haftadan ilerisi yazım hatası sayılır."""
+    def row(days):
+        return {"Tarih": (date.today() + timedelta(days=days)).strftime("%d.%m.%Y"), "Borç Verme": "35.00"}
+    assert ingest._policy(row(7))[1] == 35.0
+    with pytest.raises(ValueError, match="çok ileride"):
+        ingest._policy(row(8))
+
+
+def test_policy_dates_out_of_order_stop_the_load(conn, raw, tmp_path, monkeypatch):
+    """Yılı yanlış yazılan son karar (2026 yerine 2024) hiç uygulanmazdı."""
+    path = tmp_path / "policy.csv"
+    path.write_text(config.POLICY_FILE.read_text(encoding="utf-8").replace("23.10.2026", "23.10.2024"), encoding="utf-8")
+    monkeypatch.setattr(config, "POLICY_FILE", path)
+    with pytest.raises(ValueError, match="sıralı değil"):
+        ingest.load(conn, raw)
