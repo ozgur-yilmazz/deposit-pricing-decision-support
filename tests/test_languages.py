@@ -28,6 +28,16 @@ def test_every_screen_text_has_english():
     assert sorted((static | used_keys(js)) - EN.keys()) == []
 
 
+def test_no_turkish_string_is_left_untranslated():
+    """T(...) dışında kalan metni de yakalar: info.textContent = "Bağlantı kesildi"."""
+    own = json.loads(re.search(r"Object\.assign\(EN, (\{.*?\n\})\)", DEMO, re.S)[1])
+    assert re.findall(r"""textContent = (["'])(?!\1)""", PAGE + DEMO) == []  # sözlükte olsa da T(...) gerekir
+    for js in (PAGE[PAGE.index("const $ = id"):], DEMO[DEMO.index("\n});"):]):
+        code = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", js, flags=re.S)
+        strings = [m[1] for m in re.findall(r"""(["'])((?:(?!\1)[^\\\n]|\\.)*)\1""", re.sub(rf"\bT`(?:[^`$]|{SLOT})*`", "", code))]
+        assert len(strings) > 15 and [s for s in strings if set(s) & set("çğıöşüÇĞİÖŞÜ") and s not in EN and s not in own] == []
+
+
 def test_every_server_message_has_english():
     found = set()
     for name in ("main", "model", "pricing", "attract", "ingest"):
@@ -39,8 +49,9 @@ def test_every_server_message_has_english():
 
 
 def test_placeholders_match():
-    for tr, en in [*((k, v) for k, v in EN.items() if k != "server"), *EN["server"].items()]:
-        assert tr.count("{}") == en.count("{}"), tr
+    own = json.loads(re.search(r"Object\.assign\(EN, (\{.*?\n\})\)", DEMO, re.S)[1])
+    for tr, en in [*((k, v) for k, v in EN.items() if k != "server"), *EN["server"].items(), *own.items()]:
+        assert en.strip() and tr.count("{}") == en.count("{}"), tr
 
 
 def test_demo_texts_have_english():

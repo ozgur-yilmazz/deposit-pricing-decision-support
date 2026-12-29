@@ -99,7 +99,7 @@ class Language:
     context: Callable[[dict], str]
     total: Callable[[dict, dict], str]
     risk: Callable[[dict, dict, bool], str]
-    number_pattern: re.Pattern               # gruplar: önek %, sayı, birim
+    number_pattern: re.Pattern               # gruplar: önek %, sayı, birim (art arda iki birim tanınmaz, reddedilir)
     units: dict[str, str]                    # metindeki birim -> olgunun birimi ("gün" vadedir)
     tenor: str                               # ürün adında vadenin yazılışı
     number_words: re.Pattern
@@ -119,7 +119,7 @@ Faizleri hesap motoru belirledi. Görevin gerekçeyi anlatmak; yeni öneri veya 
 
 Metnin otomatik denetlenir. Kurallar:
 - Her ürün için product_id dolu, tam bir claim yaz. Claim, hazir_cumleler içindeki karar cümlesiyle aynen başlasın.
-- Sonra product_id null olan iki claim yaz: biri hazır toplam cümlesini, biri hazır risk cümlesini aynen içersin.
+- Sonra product_id null olan iki claim yaz: biri hazır toplam cümlesiyle, biri hazır risk cümlesiyle aynen başlasın.
 - Hazır cümlenin ardına en fazla iki cümle yorum ekle. Yorumda yön fiili (artır, indir, düşür, yüksel, sabit kal), gereklilik ("-malı", "gerekir") ve olumsuzluk ("değil", "olamaz") kullanma.
 - Genel claim'lerin yorumunda sayı kullanma. Ürün yorumunda yalnızca o ürünün olgularını kullan.
 - Sayıyı rakamla ve birimiyle yaz: %34,50 / 1,25 puan / 60,4 mn TL. Ondalık ayırıcı virgül, eksi değer eksi işaretiyle.
@@ -133,7 +133,7 @@ The calculation engine set the rates. Your job is to explain the reasoning; do n
 
 Your text is checked automatically. Rules:
 - Write exactly one claim with product_id filled in for each product. It must start with that product's decision sentence from ready_sentences, copied verbatim.
-- Then write two claims with product_id null: one contains the ready total sentence verbatim, the other the ready risk sentence verbatim.
+- Then write two claims with product_id null: one must start with the ready total sentence copied verbatim, the other with the ready risk sentence copied verbatim.
 - After a ready sentence, add at most two sentences of comment. In comments do not use direction words (raise, cut, increase, lower, hold), obligation (should, must, need) or negation (not, never, no).
 - Use no numbers in the comments of the general claims. In a product comment use only that product's facts.
 - Write numbers as digits with their unit: 34.50% / 1.25 pp / 60.4 mn TL. The decimal separator is a point; negative values carry a minus sign.
@@ -148,10 +148,10 @@ LANGUAGES = {
         lower=lambda s: s.replace("İ", "i").replace("I", "ı").lower(),
         product=lambda pid: config.PRODUCTS[pid]["name"],
         decision=_tr_decision, context=_tr_context, total=_tr_total, risk=_tr_risk,
-        number_pattern=re.compile(r"(%\s*)?([+\-−]?\d+(?:[.,]\d+)*)(?:\s*(puan|mn TL|gün))?"),
+        number_pattern=re.compile(r"(%\s*)?([+\-−]?\d+(?:[.,]\d+)*)(?:\s*((?:puan|mn TL|gün(?=\b|lük))(?:\s*(?:puan|mn TL|gün)\b)*))?"),
         units={"puan": "puan", "mn TL": "mn TL", "gün": "gün"}, tenor=" {} gün",
         number_words=re.compile(
-            r"\b(yüzde|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan"
+            r"\b(yüzde|sıfır|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan"
             r"|yüz|bin|milyon|milyar|yarım|buçuk)\b", re.IGNORECASE),
         forbidden=re.compile(r"\b(?:artır|arttır|yüksel|indir|düşür|azalt|aşağı|yukarı|sabit (?:kal|tut)|gerek|değil|yanlış)"
                              r"|(?<!te)m(?:alı|eli)(?:dır|dir)?\b|m[ae]z\b"),
@@ -162,11 +162,11 @@ LANGUAGES = {
                      "move": "hareket", "stress_renewal": "yenileme", "stress_nii": "katkı"},
         errors={"claim": "{}. cümle: ", "unknown_source": "olmayan kaynağa atıf ({})", "unknown_product": "tanımsız ürün '{}'",
                 "other_product": "başka ürünün sayısına atıf yapıyor", "decision": "motorun kararı aynen yazılmamış, beklenen: '{}'",
-                "unreadable": "okunamayan sayı '{}'", "no_unit": "birimi olmayan sayı '{}'", "tenor": "yanlış vade '{}'",
+                "unreadable": "okunamayan sayı '{}'", "no_unit": "birimi olmayan sayı '{}'", "general": "genel cümle hazır toplam veya risk cümlesiyle başlamalı", "tenor": "yanlış vade '{}'",
                 "not_in_sources": "'{}' atıf yapılan kaynaklarda yok", "label": "'{}' sayısının hemen önünde '{}' yazmalı",
                 "word_number": "sayı yazıyla yazılmış ('{}'), denetlenemez",
                 "direction": "yorumda yön veya olumsuzluk ifadesi var ('{}')", "missing": "Anlatılmayan ürün: {}",
-                "total": "Toplam etki aynen yazılmamış", "risk": "Risk senaryosu aynen yazılmamış", "failed": "Metin üretilemedi: {}"},
+                "total": "Toplam etki aynen ve başta yazılmamış", "risk": "Risk senaryosu aynen ve başta yazılmamış", "failed": "Metin üretilemedi: {}"},
         payload={"products": "urunler", "name": "ad", "target": "hedef", "facts": "olgular", "sentences": "hazir_cumleler",
                  "total": "toplam", "feedback": "onceki_denemenin_hatalari"},
         prompt=_TR_PROMPT),
@@ -174,10 +174,10 @@ LANGUAGES = {
         number=_group, parse=parse_en, lower=str.lower,
         product=lambda pid: f"{config.SEGMENTS_EN[config.PRODUCTS[pid]['segment']]} {config.PRODUCTS[pid]['tenor']}-day",
         decision=_en_decision, context=_en_context, total=_en_total, risk=_en_risk,
-        number_pattern=re.compile(r"(%\s*)?([+\-−]?\d+(?:[.,]\d+)*)(?:\s*(%|pp\b|mn TL\b|-days?\b|days?\b))?"),
+        number_pattern=re.compile(r"(%\s*)?([+\-−]?\d+(?:[.,]\d+)*)(?:\s*((?:%|pp\b|mn TL\b|-days?\b|days?\b)(?:\s*(?:%|(?:pp|mn TL|days?)\b))*))?"),
         units={"%": "%", "pp": "puan", "mn TL": "mn TL", "-day": "gün", "-days": "gün", "day": "gün", "days": "gün"}, tenor=" {}-day",
         number_words=re.compile(
-            r"\b(per ?cent|percentage|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty"
+            r"\b(per ?cent|percentage|zero|nil|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty"
             r"|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|half|halve[sd]?|quarter|third|double[sd]?|twice"
             r"|triple[sd]?|dozens?)\b", re.IGNORECASE),
         forbidden=re.compile(
@@ -192,11 +192,11 @@ LANGUAGES = {
                      "move": "move", "stress_renewal": "renewal", "stress_nii": "contribution"},
         errors={"claim": "Sentence {}: ", "unknown_source": "cites a source that does not exist ({})", "unknown_product": "unknown product '{}'",
                 "other_product": "cites another product's number", "decision": "engine decision is not verbatim, expected: '{}'",
-                "unreadable": "unreadable number '{}'", "no_unit": "number without a unit '{}'", "tenor": "wrong term '{}'",
+                "unreadable": "unreadable number '{}'", "no_unit": "number without a unit '{}'", "general": "a general sentence must start with the ready total or risk sentence", "tenor": "wrong term '{}'",
                 "not_in_sources": "'{}' is not in the cited sources", "label": "'{}' must directly follow '{}'",
                 "word_number": "number written as a word ('{}') cannot be checked",
                 "direction": "comment contains a direction or negation ('{}')", "missing": "Product not covered: {}",
-                "total": "Total effect is not verbatim", "risk": "Risk scenario is not verbatim", "failed": "Text could not be generated: {}"},
+                "total": "Total effect is not verbatim at the start", "risk": "Risk scenario is not verbatim at the start", "failed": "Text could not be generated: {}"},
         payload={"products": "products", "name": "name", "target": "target", "facts": "facts", "sentences": "ready_sentences",
                  "total": "total", "feedback": "errors_in_previous_attempt"},
         prompt=_EN_PROMPT),

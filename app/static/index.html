@@ -322,12 +322,12 @@ function T(s, ...v) {
   return (lang === "en" ? EN[k] ?? k : k).replace(/\{(\d?)\}/g, (_, n) => v[n === "" ? i++ : +n]);
 }
 const productNames = s => lang === "en" ? s.replace(/(Kitle|Varlıklı) (\d+) gün/g, (_, a, d) => (a === "Kitle" ? "Mass " : "Affluent ") + d + "-day") : s;
-// Sunucunun Türkçe iletileri: sözlükteki "{}", iletinin değişen kısmına denk gelir.
+// Sunucunun Türkçe iletileri: sözlükteki "{}", iletinin değişen kısmına denk gelir. Yalnızca tırnak içindeki (rol adı) çevrilir.
 function server(s) {
   if (lang === "tr") return s;
   for (const [k, v] of Object.entries(EN.server)) {
     const m = s.match(new RegExp("^" + k.split("{}").map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+)") + "$"));
-    if (m) { let i = 1; return productNames(v.replace(/\{\}/g, () => T(m[i++]).replace(/^(\d+),(\d+)$/, "$1.$2"))); }
+    if (m) { let i = 1; return productNames(v.replace(/\{\}/g, () => (k.includes("'{}'") ? T(m[i++]) : m[i++]).replace(/^(\d+),(\d+)$/, "$1.$2"))); }
   }
   return productNames(s);
 }
@@ -336,7 +336,7 @@ const nf = (v, d = 1) => v.toLocaleString(locale(), { minimumFractionDigits: d, 
 const percent = s => lang === "en" ? s + "%" : "%" + s;
 const pct = (v, d = 1) => (v < 0 ? "-" : "") + percent(nf(Math.abs(v), d));
 const signed = (v, d = 2) => (v > 0 ? "+" : "") + nf(v, d);
-const day = v => new Date(v).toLocaleDateString(locale());
+const day = v => new Date(v).toLocaleDateString(locale(), { timeZone: "UTC" });  // saatsiz tarih, batıdaki cihazda bir gün geri kaymasın
 let key = "", user = null, rec = null, selected = null, overview = null, audit = null, bankData = null, attraction = null;
 
 // Sunucudan gelen her metin textContent ile yazılır; HTML olarak yorumlanmaz.
@@ -504,11 +504,12 @@ function setLanguage(next) {
   document.title = T(fixedTexts[0]); fixedTexts.slice(1).forEach(([node, text]) => { node.data = T(text); });
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
   $("error").textContent = ""; drawTheme(); redraw.forEach(f => f());
-  if (!audit) return;
-  drawOverview(); drawBanks(); if (attraction) drawAttraction(); if (rec) drawResult(); drawAudit();
+  if (overview) drawOverview(); if (bankData) drawBanks(); if (attraction) drawAttraction(); if (rec) drawResult(); if (audit) drawAudit();
 }
+let themeChosen = Boolean(load("theme"));
 function drawTheme() { $("theme").textContent = document.documentElement.dataset.theme === "dark" ? T("☀ Açık tema") : T("☾ Koyu tema"); }
-$("theme").onclick = () => { const d = document.documentElement.dataset; d.theme = d.theme === "dark" ? "light" : "dark"; save("theme", d.theme); drawTheme(); };
+$("theme").onclick = () => { const d = document.documentElement.dataset; d.theme = d.theme === "dark" ? "light" : "dark"; themeChosen = true; save("theme", d.theme); drawTheme(); };
+matchMedia("(prefers-color-scheme: dark)").onchange = e => { if (!themeChosen) { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; drawTheme(); } };
 document.querySelectorAll("[data-lang]").forEach(b => { b.onclick = () => setLanguage(b.dataset.lang); });
 
 $("login").onsubmit = e => { e.preventDefault(); guard(e.submitter, async () => {

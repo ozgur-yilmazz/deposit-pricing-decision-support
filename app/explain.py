@@ -6,6 +6,7 @@ Kontrolden geçemeyen metin gösterilmez, yerine kural tabanlı şablon kullanı
 """
 import json
 import os
+import re
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -100,6 +101,8 @@ def verify(explanation: Explanation, facts: dict[str, dict], result: dict, lang:
             name, comment = "", claim.text
             for sentence in general.values():
                 comment = comment.replace(sentence, "")
+            if not claim.text.startswith(tuple(general.values())):
+                fail("general")
         elif claim.product_id not in lines:
             fail("unknown_product", claim.product_id)
             continue
@@ -124,7 +127,9 @@ def verify(explanation: Explanation, facts: dict[str, dict], result: dict, lang:
                 continue
             unit = "%" if percent else L.units.get(suffix)
             shown = match.group(0).strip()
-            if unit is None:
+            if percent and suffix:  # "%34,50 puan": iki birim birden, hangisi olduğu belirsiz
+                fail("unreadable", shown)
+            elif unit is None:
                 fail("no_unit", shown)
             elif unit == "gün":
                 if not (" " + name).endswith(L.tenor.format(raw)):
@@ -133,7 +138,7 @@ def verify(explanation: Explanation, facts: dict[str, dict], result: dict, lang:
                 hits = [L.labels[f.split(".")[1]] for f, x in usable.items() if _matches(x, value, decimals, unit)]
                 if not hits:
                     fail("not_in_sources", shown)
-                elif not L.lower(comment[:match.start()]).rstrip().endswith(tuple(hits)):
+                elif not re.search(rf"\b(?:{'|'.join(map(re.escape, hits))})\s*$", L.lower(comment[:match.start()])):
                     fail("label", shown, hits[0])
         if word := L.number_words.search(comment):
             fail("word_number", word.group(0))
@@ -142,8 +147,9 @@ def verify(explanation: Explanation, facts: dict[str, dict], result: dict, lang:
 
     if missing := [L.product(p) for p in lines if p not in covered]:
         errors.append(L.errors["missing"].format(", ".join(missing)))
-    text = " ".join(c.text for c in explanation.claims if c.product_id is None)
-    errors += [L.errors[kind] for kind, sentence in general.items() if sentence not in text]
+    # Ürün kararı gibi bunlar da başta durur: öne eklenen "şunu dikkate alma" cümleyi yalanlayamasın.
+    errors += [L.errors[kind] for kind, sentence in general.items()
+               if not any(c.product_id is None and c.text.startswith(sentence) for c in explanation.claims)]
     return errors
 
 

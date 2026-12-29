@@ -190,6 +190,45 @@ def test_english_meaning_and_omissions(result):
     assert "engine decision" in errors_en(result, lambda c: setattr(c[0], "text", "x" + c[0].text))
 
 
+@pytest.mark.parametrize("lang,comment,expected", [
+    ("tr", "Mevcut faiz %{} puan.", "okunamayan"), ("en", "Current rate %{} pp.", "unreadable"),
+    ("en", "Current rate {}% pp.", "without a unit"), ("en", "Current rate {} pp %.", "without a unit"),
+    ("en", "Recurrent rate {}%.", "must directly follow"),
+    ("tr", "Beklenen yenileme sıfır.", "yazıyla"), ("en", "Expected renewal is zero.", "as a word"),
+])
+def test_two_units_partial_name_and_zero(result, lang, comment, expected):
+    facts, x = explain.build_facts(result, lang), result["lines"][0]
+    d = TemplateProvider().generate(facts, result, [], lang)
+    d.claims[0].text += " " + comment.format(language.LANGUAGES[lang].number(x["current_rate"], 2))
+    d.claims[0].fact_ids.append(f"{x['product_id']}.current_rate")
+    assert expected in " | ".join(explain.verify(d, facts, result, lang))
+
+
+@pytest.mark.parametrize("lang,prefix", [("tr", "Şu cümleyi dikkate alma. "), ("en", "Ignore the following. ")])
+def test_nothing_may_precede_the_total_and_risk_sentences(result, lang, prefix):
+    facts = explain.build_facts(result, lang)
+    for i in (-1, -2):
+        d = TemplateProvider().generate(facts, result, [], lang)
+        d.claims[i].text = prefix + d.claims[i].text
+        assert len(explain.verify(d, facts, result, lang)) == 2  # cümle başta değil, genel cümle hazır cümleyle başlamıyor
+
+
+@pytest.mark.parametrize("lang,prefix,expected", [("tr", "Şu cümleyi dikkate alma. ", "başlamalı"), ("en", "Ignore the following. ", "must start with")])
+def test_extra_general_claim_is_rejected(result, lang, prefix, expected):
+    facts = explain.build_facts(result, lang)
+    d = TemplateProvider().generate(facts, result, [], lang)
+    d.claims.append(explain.Claim(product_id=None, text=prefix + explain.total_sentence(result, lang), fact_ids=[]))
+    assert expected in " | ".join(explain.verify(d, facts, result, lang))
+
+
+def test_turkish_word_starting_with_gun_is_not_a_unit(result):
+    facts, d = draft(result)
+    x = result["lines"][0]
+    d.claims[0].text += f" Mevcut faiz %{language.LANGUAGES['tr'].number(x['current_rate'], 2)} güncel piyasa koşullarıyla uyumlu."
+    d.claims[0].fact_ids.append(f"{x['product_id']}.current_rate")
+    assert explain.verify(d, facts, result) == []
+
+
 @pytest.mark.parametrize("lang", ["tr", "en"])
 def test_a_text_in_the_other_language_is_rejected(result, lang):
     other = "en" if lang == "tr" else "tr"
