@@ -4,6 +4,8 @@ Vadesi dolan mevduat için bankanın hangi faizi vermesi gerektiğini öneren k�
 
 **Müşteri ve mevduat verisi sentetiktir.** Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
 
+**[Canlı demo](https://ozgur-yilmazz.github.io/mevduat-karar-destek/)**: kurulum gerekmez. Program ziyaretçinin tarayıcısında çalışır, sunucu ve gizli anahtar yoktur.
+
 ![Ekran](docs/ekran.png)
 
 ## Çözdüğü problem
@@ -60,6 +62,10 @@ python -m app.cli degerlendir   # motoru son 13 haftada dener
 python -m pytest -q
 ```
 
+### Canlı demo nasıl çalışıyor?
+
+`python demo/build.py`, uygulamayı durağan bir siteye çevirir. Aynı Python kodu, WebAssembly üzerinde çalışan Python (Pyodide) ile ziyaretçinin tarayıcısında çalışır. Ekranın `/api` istekleri ağa çıkmaz, doğrudan bu kopyaya gider. Bu yüzden ziyaretçiler birbirinin verisini göremez ve değiştiremez. Paketlerin sürümü ve özeti sabittir. Demoda Claude ile metin üretme kapalıdır; roller yalnızca gösterim içindir, çünkü iki anahtar da ziyaretçinin kendi tarayıcısında üretilir. Yayın GitHub Actions'taki `demo` işi elle başlatılınca yapılır.
+
 Claude ile metin üretmek isteğe bağlıdır: sunucuyu başlatmadan önce `ANTHROPIC_API_KEY` tanımla. Tanımlı değilse şablon kullanılır. Claude seçildiğinde yalnızca ürün düzeyindeki toplam değerler API'ye gönderilir.
 
 ## Sonuçlar
@@ -78,6 +84,13 @@ Hangi müşterinin hangi bankadan ayrıldığını gösteren veri yok. Bu yüzde
 
 Bu, her banka için ayrı hesaplanır ve toplanır. Puan başına geçiş düşük, orta ve yüksek senaryoda %1, %3 ve %6'dır. Havuz, yani rakiplerde vadesi dolan ve hedeflenen tutar, kullanıcının girdiği bir varsayımdır. Faizi eşit veya daha yüksek olan bankadan kimse gelmez sayılır. Net etki, faizi değiştirmenin etkisidir: aynı faizin mevcut müşterilere verilmesinin maliyetini içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.
 
+**Faizi yalnızca yeni müşteriye verirsek?** Ekran iki soruyu ayrı yanıtlar:
+
+- Kampanya kendi masrafını çıkarıyor mu? Yeni paranın katkısından, kampanyaya kayan mevcut müşterilere ödenen fazla faiz düşülür. "En fazla faiz" bu kârın bittiği yerdir.
+- Bugünkü faizle devam etmekten daha mı kârlı? Bugün de gelecek yeni paranın katkısı ayrıca düşülür.
+
+Eldeki verilerle kampanya, faizi herkese artırmaktan çok daha az kaybettirir ama hiçbir üründe bugünkü faizden daha kârlı değildir. Kampanya bitince müşterinin kalıp kalmayacağı hesaba katılmaz.
+
 ## Varsayımlar
 
 Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/config.py` içinden gelir. Yıllık net faiz katkısı şöyle hesaplanır (z: zorunlu karşılık oranı):
@@ -90,7 +103,7 @@ Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/co
 | Zorunlu karşılık: 3 aya kadar %17, daha uzun %10 | [Basında yer alan tablo](https://www.milligazete.com.tr/zorunlu-karsilik-nedir-bankalar-neden-para-ayirir-mevduat-orani-kac-tcmb-bu-sistemi-nasil-yonetiyor) |
 | Zorunlu karşılığa ödenen faiz %30, FTP vade farkları | Varsayım |
 | Bankaların ilan ettiği faizler | Bankaların kendi sayfaları, tarih ve bağlantısıyla `external/banka_faizleri.csv` içinde |
-| Rakipten geçiş payları, %30 tavan, müşteri başına tutar (100 bin ve 1 mn TL) | Varsayım |
+| Rakipten geçiş payları, %30 tavan, kampanyaya kayan mevcut para (%10), müşteri başına tutar (100 bin ve 1 mn TL) | Varsayım |
 | Modeldeki rakip faizleri, hacimler, müşteri duyarlılığı | Sentetik |
 
 ## Bilinen sınırlar

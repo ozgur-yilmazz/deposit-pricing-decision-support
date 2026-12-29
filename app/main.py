@@ -50,6 +50,7 @@ class AttractIn(BaseModel):
     tenor: Literal[32, 92, 181]
     rate: float = Field(ge=1, le=100)
     pool_mn: float = Field(10_000, gt=0, le=10_000_000)
+    leak_pct: float = Field(config.CAMPAIGN_LEAK * 100, ge=0, le=100)
 
 
 class DecisionIn(BaseModel):
@@ -139,7 +140,7 @@ def published_bank_rates(conn: Conn, user: User):
 def attraction(body: AttractIn, conn: Conn, user: User):
     product = next(p for p in pricing.load_products(conn) if p.id == f"{body.segment}_{body.tenor}")
     banks = [b for b in bank_rates.latest(conn) if (b["segment"], b["tenor"]) == (body.segment, body.tenor)]
-    return attract.estimate(product, body.segment, banks, body.rate, body.pool_mn)
+    return attract.estimate(product, body.segment, banks, body.rate, body.pool_mn, body.leak_pct / 100)
 
 
 def _recommendation(conn: sqlite3.Connection, rec_id: int) -> sqlite3.Row:

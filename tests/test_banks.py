@@ -169,3 +169,38 @@ def test_published_rates_do_not_touch_the_model(conn):
     before = [p.market_rate for p in pricing.load_products(conn)]
     conn.execute("DELETE FROM bank_rates")
     assert [p.market_rate for p in pricing.load_products(conn)] == before
+
+
+def test_campaign_by_hand(conn):
+    """Yalnızca yeni müşteriye: yeni para - bugün de gelecek para - mevcutların kayan kısmına ödenen fazla faiz."""
+    p = product(conn)
+    r = attract.estimate(p, "kitle", [{"bank": "A", "rate": p.current_rate - 1}], p.current_rate + 1, 1000, leak=0.1)
+    staying = float(pricing.evaluate(p, p.current_rate)[0])
+    old_margin = float(pricing.unit_margin(32, p.policy_rate, p.current_rate))
+    expected = 1000 * 0.06 * (old_margin - 1) / 100 - 1000 * 0.03 * old_margin / 100 - staying * 0.1 * 1 / 100
+    assert r["scenarios"][1]["campaign"]["net_nii_mn"] == pytest.approx(expected)
+
+
+def test_campaign_limits_match_every_step(conn):
+    """En kârlı ve en fazla faiz, bütün adımlar tek tek denenerek doğrulanır."""
+    p, banks = product(conn), [{"bank": "A", "rate": 33.0}, {"bank": "B", "rate": 34.5}]  # bugün kimse gelmiyor
+    for i, s in enumerate(attract.estimate(p, "kitle", banks, 35.0, 10_000, leak=0.05)["scenarios"]):
+        nets, profits = {}, {}
+        for k in range(60):
+            rate = p.current_rate + k * config.RATE_STEP
+            c = attract.estimate(p, "kitle", banks, rate, 10_000, leak=0.05)["scenarios"][i]["campaign"]
+            nets[rate], profits[rate] = c["net_nii_mn"], c["profit_mn"]
+        assert s["campaign"]["max_rate"] == max(r for r, n in profits.items() if n > 1e-9)
+        assert s["campaign"]["best"]["net_nii_mn"] == pytest.approx(max(nets.values()))
+        assert nets[s["campaign"]["best"]["rate"]] == pytest.approx(max(nets.values()))
+
+
+def test_campaign_leak_only_costs(conn):
+    p, banks = product(conn), [{"bank": "A", "rate": 30.0}]
+    nets = [attract.estimate(p, "kitle", banks, 35.0, 10_000, leak=x)["scenarios"][1]["campaign"]["net_nii_mn"] for x in (0, 0.1, 1)]
+    assert nets[0] > nets[1] > nets[2]
+    # Ucuz bankadan bugün de para geliyorsa marjı düşürmek kazandırmaz: kampanya kendi kârını etse de.
+    now = attract.estimate(p, "kitle", [{"bank": "A", "rate": 29.0}], 35.0, 10_000, leak=0)["scenarios"][1]["campaign"]
+    assert now["best"] is None and now["profit_mn"] > 0 and now["net_nii_mn"] < 0
+    no_gain = attract.estimate(p, "kitle", [{"bank": "A", "rate": 50.0}], 35.0, 10_000)["scenarios"][2]["campaign"]
+    assert no_gain["best"] is None and no_gain["max_rate"] is None

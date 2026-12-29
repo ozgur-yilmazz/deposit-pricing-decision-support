@@ -29,6 +29,10 @@ SEGMENT_AMOUNT = {"kitle": 100_000, "varlikli": 1_000_000}
 SWITCH_PER_POINT = {"dusuk": 0.01, "orta": 0.03, "yuksek": 0.06}
 SWITCH_CAP = 0.30       # Faiz farkı ne olursa olsun bir bankadan en fazla bu pay gelir
 
+# VARSAYIM: faiz yalnızca yeni müşteriye özelken, zaten kalacak mevcut mevduatın ne kadarı yine de onu alır?
+# (Yeni hesap açtırma, parayı eşinin adına taşıma, pazarlık.)
+CAMPAIGN_LEAK = 0.10
+
 RATE_STEP = 0.25        # Fiyat ızgarası: 25 baz puan
 HOLDOUT_WEEKS = 13      # Geriye dönük testte modele gösterilmeyen son haftalar
 
