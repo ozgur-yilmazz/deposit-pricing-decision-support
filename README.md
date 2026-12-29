@@ -6,7 +6,7 @@ Vadesi dolan mevduat için bankanın hangi faizi vermesi gerektiğini öneren k�
 
 **Müşteri ve mevduat verisi sentetiktir.** Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
 
-**[Canlı demo](https://ozgur-yilmazz.github.io/mevduat-karar-destek/)**: kurulum gerekmez. Program ziyaretçinin tarayıcısında çalışır, sunucu ve gizli anahtar yoktur.
+**[Canlı demo](https://ozgur-yilmazz.github.io/deposit-pricing-decision-support/)**: kurulum gerekmez. Program ziyaretçinin tarayıcısında çalışır, sunucu ve gizli anahtar yoktur.
 
 ![Ekran](docs/ekran.png)
 

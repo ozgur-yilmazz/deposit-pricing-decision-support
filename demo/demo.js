@@ -16,7 +16,7 @@ Object.assign(EN, {
   let next = 0, keys = null, state = "loading";
   const box = el("section", null, { className: "card stack" }), row = el("div", null, { className: "row" });
   const info = el("p", null, { className: "muted" }), text = el("p"), about = el("span");
-  const source = el("a", null, { href: "https://github.com/ozgur-yilmazz/mevduat-karar-destek", target: "_blank", rel: "noopener noreferrer" });
+  const source = el("a", null, { href: "https://github.com/ozgur-yilmazz/deposit-pricing-decision-support", target: "_blank", rel: "noopener noreferrer" });
   info.setAttribute("role", "status");
   const buttons = ["analist", "onaylayan"].map(role => el("button", null, { className: "main", type: "button", disabled: true,
     onclick: () => { $("key").value = keys[role]; $("login").requestSubmit(); show(role); } }));

@@ -6,7 +6,7 @@ A small decision support system that recommends which rate a bank should offer o
 
 **Customer and deposit data is synthetic.** Two things are real: the policy rate decisions of the Central Bank of the Republic of Türkiye (CBRT) and the deposit rates that banks publish on their own pages.
 
-**[Live demo](https://ozgur-yilmazz.github.io/mevduat-karar-destek/?lang=en)**: no installation needed. The program runs in the visitor's browser; there is no server and no secret key.
+**[Live demo](https://ozgur-yilmazz.github.io/deposit-pricing-decision-support/?lang=en)**: no installation needed. The program runs in the visitor's browser; there is no server and no secret key.
 
 ![Screen](docs/screen-en.png)
 

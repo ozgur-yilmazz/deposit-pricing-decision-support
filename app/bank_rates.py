@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from . import config
 
-AGENT = "mevduat-karar-destek"
+AGENT = "deposit-pricing-decision-support"
 FIELDS = ["fetched_on", "bank", "offer", "segment", "tenor", "rate", "source_url"]
 INF = float("inf")
 MIN_RATE, MAX_RATE = 10, 100  # döviz tabloları ve göstermelik %2-5 "tabela" faizleri elenir
