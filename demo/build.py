@@ -25,9 +25,10 @@ CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'
 
 
 def page(html: str) -> str:
-    """Uygulamanın ekranına yalnızca demo betiğini ekler."""
+    """Uygulamanın ekranına demo betiğini ekler, anahtar formunu gizler (betik yüklenmezse kimse gerçek anahtar yazmasın)."""
     head = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n<meta name="robots" content="noindex">\n'
-    for mark, new in (('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + head), ("</body>", '<script src="demo.js"></script>\n</body>')):
+    for mark, new in (('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + head), (' id="login"', ' id="login" hidden'),
+                      ("</body>", '<script src="demo.js"></script>\n</body>')):
         if html.count(mark) != 1:
             raise SystemExit(f"index.html içinde beklenen yer bulunamadı: {mark}")
         html = html.replace(mark, new)
@@ -38,7 +39,7 @@ def app_zip() -> bytes:
     """Yalnızca izin verilen dosyalar: yerel veritabanı, anahtar veya ayar dosyası karışamaz."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for pattern in ("app/*.py", "sql/schema.sql", "external/*.csv"):
+        for pattern in ("app/*.py", "sql/schema.sql", "external/tcmb_1_hafta_repo.csv", "external/banka_faizleri.csv"):
             for path in sorted(ROOT.glob(pattern)):
                 z.write(path, path.relative_to(ROOT).as_posix())
         z.write(DEMO / "runtime.py", "runtime.py")

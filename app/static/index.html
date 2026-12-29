@@ -97,7 +97,7 @@ ul { margin:8px 0; padding-left:20px } li { margin:4px 0 }
         <button class="main">Hesapla</button></form>
       <div id="attractResult" hidden class="stack"><div class="scroll"><table id="attractTable"></table></div>
         <ul class="muted" id="attractNotes"></ul>
-        <div><h2>Faizi yalnızca yeni müşteriye verirsek?</h2><p class="muted">Mevcut müşteri bugünkü faizde kalır. İlk iki sütun, bugünkü faizle devam etmeye göre yıllık farktır (mn TL).</p></div>
+        <div><h2>Faizi yalnızca yeni müşteriye verirsek?</h2><p class="muted">Kampanyaya kaymayan mevcut para bugünkü faizde kalır. “Faiz herkese” ve “Yalnızca yeniye” sütunları, bugünkü faizle devam etmeye göre yıllık farktır (mn TL).</p></div>
         <div class="scroll"><table id="campaignTable"></table></div>
         <p id="campaignText"></p></div></section>
     <section class="grid2">
@@ -246,9 +246,9 @@ function drawAttraction(r) {
       c.max_rate === null ? "Yok" : pct(c.max_rate, 2), c.best ? `${pct(c.best.rate, 2)} (${signed(c.best.net_nii_mn, 1)})` : "Yok"]; }));
   const win = r.scenarios.filter(s => s.campaign.best).length;
   $("campaignText").textContent = (win === 0 ? `Bu varsayımlarla hiçbir senaryoda ${pct(r.current_rate, 2)} olan bugünkü faizden daha kârlı bir kampanya yok. `
-      : win < r.scenarios.length ? "Kampanya bazı senaryolarda bugünden daha kârlı, sonuç geçiş varsayımına bağlı. " : "Üç senaryoda da bugünden daha kârlı bir kampanya faizi var. ")
-    + (r.scenarios.some(s => s.current_volume_mn > 0) ? "Bugünkü faiz bazı bankalardan zaten yüksek. O bankalardan gelecek paraya da kampanya faizi ödenince marj düşer. " : "")
-    + `Mevcut mevduatın ${pct(r.leak_pct, 0)} kadarının kampanyaya kaydığı varsayılır.`;
+      : win < r.scenarios.length ? "Bazı senaryolarda, denenen faizler arasında bugünden daha kârlı bir kampanya faizi var, sonuç geçiş varsayımına bağlı. " : "Üç senaryoda da bugünden daha kârlı bir kampanya faizi var. ")
+    + (r.rate > r.current_rate && r.scenarios.some(s => s.current_volume_mn > 0) ? "Bugünkü faiz bazı bankalardan zaten yüksek. O bankalardan gelecek paraya da kampanya faizi ödenince marj düşer. " : "")
+    + `Zaten kalacak mevduatın %${r.leak_pct.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} kadarının kampanyaya kaydığı varsayılır.`;
 }
 async function loadAudit() {
   const a = await api("/audit");

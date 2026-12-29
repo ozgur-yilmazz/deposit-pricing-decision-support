@@ -89,7 +89,7 @@ Bu, her banka için ayrı hesaplanır ve toplanır. Puan başına geçiş düş�
 - Kampanya kendi masrafını çıkarıyor mu? Yeni paranın katkısından, kampanyaya kayan mevcut müşterilere ödenen fazla faiz düşülür. "En fazla faiz" bu kârın bittiği yerdir.
 - Bugünkü faizle devam etmekten daha mı kârlı? Bugün de gelecek yeni paranın katkısı ayrıca düşülür.
 
-Eldeki verilerle kampanya, faizi herkese artırmaktan çok daha az kaybettirir ama hiçbir üründe bugünkü faizden daha kârlı değildir. Kampanya bitince müşterinin kalıp kalmayacağı hesaba katılmaz.
+29 Aralık 2026 faizleriyle ve bu geçiş varsayımlarıyla kampanya hiçbir üründe bugünkü faizden daha kârlı değildir. Bu sonuç havuzun büyüklüğüne ve kayan paya bağlı değildir, mevcut paradan hiç kayma olmasa da değişmez. Kampanya çoğu durumda faizi herkese artırmaktan daha az kaybettirir, küçük artışlarda ise tersi de olabilir. Kampanya bitince müşterinin kalıp kalmayacağı hesaba katılmaz.
 
 ## Varsayımlar
 

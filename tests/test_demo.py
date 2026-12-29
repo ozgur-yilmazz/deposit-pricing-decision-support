@@ -41,9 +41,18 @@ def test_package_holds_only_listed_files():
     assert all(n == "runtime.py" or n == "sql/schema.sql" or n.startswith(("app/", "external/")) and n.endswith((".py", ".csv")) for n in names)
 
 
+def test_stray_data_file_is_not_published(tmp_path, monkeypatch):
+    for name in ("app/a.py", "external/banka_faizleri.csv", "external/musteriler.csv"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("x")
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    assert zipfile.ZipFile(io.BytesIO(build.app_zip())).namelist() == ["app/a.py", "external/banka_faizleri.csv", "runtime.py"]
+
+
 def test_page_only_gains_the_demo_script():
     html = (config.ROOT / "app/static/index.html").read_text(encoding="utf-8")
     page = build.page(html)
+    assert ' id="login" hidden' in page
     assert page.count("demo.js") == 1 and "connect-src 'self'" in page
     with pytest.raises(SystemExit):
         build.page("<html></html>")
