@@ -20,7 +20,10 @@ FIELDS = ["fetched_on", "bank", "offer", "segment", "tenor", "rate", "source_url
 INF = float("inf")
 MIN_RATE, MAX_RATE = 10, 100  # döviz tabloları ve göstermelik %2-5 "tabela" faizleri elenir
 
-# banka -> (teklif türü, sayfa). Yeni müşteriye özel faiz ile herkese açık faiz karıştırılmaz.
+# Gün ve TL dışındaki birim ve hariç tutulan sınır, yanlış okunacağına hiç okunmaz ("1-12 ay", "100-500 bin TL").
+OTHER_UNIT = re.compile(r"(?<![^\W\d_])(ay|aylık|yıl|yıllık|months?|years?|bin|milyon|mn|million|usd|eur|euro|gbp|chf|dolar|hariç|excluding|exclusive)\b|[$€£<>≤≥]", re.I)
+
+# banka -> (teklif türü, sayfa). Kampanya faizi (hosgeldin, vadeli hesabı olmayana) ile herkese açık faiz karıştırılmaz.
 BANKS = {
     "Ziraat Bankası": ("standart", "https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar"),
     "İş Bankası": ("hosgeldin", "https://www.isbank.com.tr/kampanyali-mevduat-oranlari"),
@@ -41,10 +44,12 @@ class _Tables(HTMLParser):
 
     def __init__(self):
         super().__init__()
-        self.tables, self._open = [], []
+        self.tables, self._open, self._sup = [], [], 0
 
     def handle_starttag(self, tag, attrs):
-        if tag == "table":
+        if tag == "sup":  # dipnot numarası faize karışmasın: %40,5<sup>1</sup>
+            self._sup += 1
+        elif tag == "table":
             self.tables.append([])
             self._open.append(self.tables[-1])
         elif self._open and tag == "tr":
@@ -55,16 +60,20 @@ class _Tables(HTMLParser):
             self._open[-1][-1].append("")
 
     def handle_endtag(self, tag):
-        if tag == "table" and self._open:
+        if tag == "sup":
+            self._sup = max(0, self._sup - 1)
+        elif tag == "table" and self._open:
             self._open.pop()
 
     def handle_data(self, data):
-        if self._open and self._open[-1] and self._open[-1][-1]:
+        if not self._sup and self._open and self._open[-1] and self._open[-1][-1]:
             self._open[-1][-1][-1] += data
 
 
 def _range(text: str) -> tuple[float, float] | None:
     """'32 - 45 gün', '100.000 - 499.999,99 TL', '500.000 TL ve üzeri' -> (alt, üst)."""
+    if OTHER_UNIT.search(text):
+        return None
     numbers = [float(re.sub(r"[.,]", "", re.sub(r"[.,]\d{2}$", "", n))) for n in re.findall(r"\d[\d.,]*", text)]
     if len(numbers) == 2 and numbers[0] <= numbers[1]:
         return numbers[0], numbers[1]
@@ -79,19 +88,27 @@ def _rate(text: str) -> float | None:
 
 
 def _covers(ranges: list, value: float) -> int | None:
-    # Sınır değer iki dilimde de yazılıysa (0-100.000 ve 100.000-500.000) alttaki alınır.
-    return next((i for i, r in enumerate(ranges) if r and r[0] <= value <= r[1]), None)
+    hits = [i for i, r in enumerate(ranges) if r and r[0] <= value <= r[1]]
+    # Sınır değer iki dilimde de yazılıysa (0-100.000 ve 100.000-500.000) alttaki alınır. Başka çakışma belirsizdir.
+    if len(hits) == 1 or len(hits) == 2 and ranges[hits[0]][1] == value == ranges[hits[1]][0]:
+        return hits[0]
+    return None
 
 
 def _grid(table: list[list[str]]) -> dict | None:
     """Tablo bütün tutar ve vadeleri kapsıyorsa {(segment, vade): faiz}; vade satırda da sütunda da olabilir."""
     for h, head in enumerate(table):
-        columns = [_range(c) for c in head]
-        while columns and columns[0] is None:
-            columns.pop(0)
-        if len(columns) < 2 or None in columns:
+        end = max((i + 1 for i, c in enumerate(head) if c), default=0)  # sondaki boş hücreler sütun değildir
+        columns = [_range(c) for c in head[:end]]
+        start = next((i for i, c in enumerate(columns) if c), end)
+        columns = columns[start:]
+        if start == 0 or len(columns) < 2 or None in columns:
             continue
-        rows = [(_range(r[0]), r[-len(columns):]) for r in table[h + 1:] if len(r) > len(columns)]
+        # Birim yalnızca başlıkta da yazabilir: "Vade (Ay)", "Tutar (bin TL)".
+        if any(OTHER_UNIT.search(c) for r in table[:h + 1] for c in r):
+            continue
+        # Hücre sayısı başlıktan farklı satır kaymış olabilir, okunmaz.
+        rows = [(_range(r[0]), r[start:end]) for r in table[h + 1:] if len(r) == len(head)]
         labels = [r[0] for r in rows]
         out = {}
         for segment, amount in config.SEGMENT_AMOUNT.items():
@@ -112,10 +129,12 @@ def _grid(table: list[list[str]]) -> dict | None:
 def parse(html: str) -> dict:
     parser = _Tables()
     parser.feed(html)
-    for table in parser.tables:
-        if grid := _grid([[" ".join(c.split()) for c in row] for row in table]):
-            return grid
-    raise PageError("beklenen faiz tablosu bulunamadı")
+    grids = [g for t in parser.tables if (g := _grid([[" ".join(c.split()) for c in row] for row in t]))]
+    if not grids:
+        raise PageError("beklenen faiz tablosu bulunamadı")
+    if any(g != grids[0] for g in grids):
+        raise PageError("birden fazla uygun tablo var, hangisi olduğu belirsiz")
+    return grids[0]
 
 
 def _get(url: str) -> str:

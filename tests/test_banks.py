@@ -1,9 +1,11 @@
 """Bankaların ilan ettiği faizler: sayfa okuma, güncelleme ve müşteri çekme senaryosu."""
 import csv
+from dataclasses import replace
 
 import pytest
 
 from app import attract, bank_rates, config, pricing
+from app.model import RenewalModel
 
 HEAD = ["Vade", "5.000 - 99.999,99 TL", "100.000 - 499.999,99 TL", "500.000,00 TL ve üzeri"]
 ROWS = [["1 - 31 gün", "%20", "%21", "%22"], ["32 - 45 gün", "27,00", "30,00", "31,00"],
@@ -28,6 +30,50 @@ def test_english_number_format_and_upper_header_row():
              ["5,000-249,999", "28.00%", "28.25%", "28.25%"], ["1,000,000-4,999,999", "30.75%", "31.50%", "31.25%"]]
     grid = bank_rates.parse(html(table))
     assert grid["kitle", 92] == 28.25 and grid["varlikli", 181] == 31.25
+
+
+def test_empty_last_cell_like_anadolubank():
+    """Gerçek sayfada başlık ve satırların sonunda boş bir hücre var."""
+    table = [["Vade", "Faiz Oranı"], ["Gün", "0-100.000 TL", "100.000-500.000 TL", "500.000-1.000.000 TL", ""],
+             ["32-91", "%37,00", "%37,50", "%38,00", ""], ["92-180", "%32,00", "%32,50", "%33,00", ""],
+             ["181-364", "%30,00", "%30,50", "%31,00", ""]]
+    grid = bank_rates.parse(html(table))
+    assert [grid["kitle", t] for t in (32, 92, 181)] == [37, 32, 30]
+    assert [grid["varlikli", t] for t in (32, 92, 181)] == [38, 33, 31]
+
+
+def test_footnote_number_is_not_part_of_the_rate():
+    grid = bank_rates.parse(html(table(["0-200.000 TL", "200.001 TL üzeri"], DAYS, "%40,5<sup>1</sup>", "%41")))
+    assert grid["kitle", 32] == 40.5
+
+
+def test_shifted_row_is_rejected():
+    """Fazladan hücresi olan satırda faizler bir sütun kayar; yanlış okunmaz, reddedilir."""
+    with pytest.raises(bank_rates.PageError):
+        bank_rates.parse(html([HEAD, *ROWS[:3], [*ROWS[3], ""]]))
+
+
+def table(columns, tenors, *rates):
+    return [["Vade", *columns], *[[t, *rates] for t in tenors]]
+
+
+DAYS = ["32-91 gün", "92-180 gün", "181-364 gün"]
+
+
+@pytest.mark.parametrize("tables", [
+    [table(["0-200.000 TL", "200.001 TL üzeri"], DAYS, "35", "35"), table(["0-200.000 TL", "200.001 TL üzeri"], DAYS, "45", "45")],
+    [table(["0-200.000 TL", "200.001 TL üzeri"], ["1-12 ay", "13-36 ay", "37-400 ay"], "40", "41")],
+    [table(["100-500 bin TL", "500 bin TL ve üzeri"], DAYS, "40", "45")],
+    [table(["0-500.000 TL", "100.000-250.000 TL", "500.001 TL üzeri"], DAYS, "35", "45", "46")],
+    [table(["0-200.000 USD", "200.001 USD üzeri"], DAYS, "12", "12")],
+    [table(["100-500bin TL", "500bin TL ve üzeri"], DAYS, "40", "45")],
+    [[["Vade (Ay)", "0-200.000 TL", "200.001 TL üzeri"], ["1-12", "38", "38"], ["13-91", "40", "40"], ["92-400", "41", "41"]]],
+    [table(["0 ≤ Tutar &lt; 100.000 TL", "100.000 TL ve üzeri"], DAYS, "35", "45")],
+    [table(["0-100.000 TL (hariç)", "100.000 TL ve üzeri"], DAYS, "35", "45")],
+], ids=["iki tablo", "ay", "bin", "çakışan dilim", "döviz", "bitişik birim", "başlıkta birim", "küçüktür", "hariç"])
+def test_ambiguous_page_is_rejected(tables):
+    with pytest.raises(bank_rates.PageError):
+        bank_rates.parse(html(*tables))
 
 
 def test_skips_currency_and_placeholder_tables():
@@ -81,8 +127,23 @@ def test_attraction_by_hand(conn):
     mid = r["scenarios"][1]
     assert mid["volume_mn"] == pytest.approx(3) and mid["customers"] == 30
     assert r["margin_pp"] == pytest.approx(1.64) and mid["nii_mn"] == pytest.approx(3 * 0.0164)
-    assert mid["net_nii_mn"] == pytest.approx(mid["nii_mn"] + r["existing"]["nii_change_mn"])
     assert r["break_even_rate"] == pytest.approx(36.64)
+
+
+def test_net_effect_is_the_effect_of_changing_the_rate(conn):
+    p = product(conn)
+    banks = [{"bank": "A", "rate": p.current_rate - 1}]
+    same = attract.estimate(p, "kitle", banks, p.current_rate, 100)["scenarios"][1]
+    assert same["volume_mn"] == same["current_volume_mn"] == pytest.approx(3) and same["net_nii_mn"] == pytest.approx(0)
+    r = attract.estimate(p, "kitle", banks, p.current_rate + 1, 100)
+    mid, old_margin = r["scenarios"][1], r["margin_pp"] + 1
+    assert mid["net_nii_mn"] == pytest.approx(mid["nii_mn"] - 3 * old_margin / 100 + r["existing"]["nii_change_mn"])
+
+
+def test_unreliable_model_gives_no_net_effect(conn):
+    p = replace(product(conn), model=RenewalModel(0.5, 0.0))
+    r = attract.estimate(p, "kitle", [{"bank": "A", "rate": 30.0}], 35.0, 100)
+    assert r["existing"]["nii_change_mn"] is None and all(s["net_nii_mn"] is None and s["volume_mn"] > 0 for s in r["scenarios"])
 
 
 def test_no_advantage_no_customers_and_cap(conn):

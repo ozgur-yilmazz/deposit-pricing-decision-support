@@ -209,7 +209,7 @@ function drawResult() {
   drawDecision();
 }
 let bankData = null;
-const OFFER = { standart: "Standart", hosgeldin: "Yeni müşteriye özel", belirtilmemis: "Sayfada belirtilmemiş" };
+const OFFER = { standart: "Standart", hosgeldin: "Kampanya, vadeli hesabı olmayana", belirtilmemis: "Sayfada belirtilmemiş" };
 const day = v => new Date(v).toLocaleDateString("tr-TR");
 function drawBanks() {
   const seg = $("bankSegment").value, tenor = +$("bankTenor").value, same = r => r.segment === seg && r.tenor === tenor;
@@ -217,7 +217,7 @@ function drawBanks() {
   $("attractResult").hidden = true; $("attractRate").value = ours ? ours.rate : "";
   $("bankInfo").textContent = nf(bankData.ticket_tl[seg], 0) + " TL için brüt yıllık faiz, bankaların kendi sayfalarından.";
   const rows = [...banks, ...(ours ? [{ ...ours, bank: "Biz (sentetik)", mine: true }] : [])].sort((a, b) => b.rate - a.rate);
-  table("banks", ["Banka", "Faiz", "Bize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"], rows.map(b =>
+  table("banks", ["Banka", "Faiz", "Bugünkü faizimize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"], rows.map(b =>
     [b.bank, pct(b.rate, 2), b.mine || !ours ? "" : signed(b.rate - ours.rate), b.mine ? "" : OFFER[b.offer], b.mine ? "" : day(b.fetched_on), ""]))
     .forEach((t, i) => { const b = rows[i]; if (b.mine) t.className = "sel";
       else t.lastChild.append(el("a", "Sayfa", { href: b.source_url, target: "_blank", rel: "noopener noreferrer" })); });
@@ -225,16 +225,17 @@ function drawBanks() {
 function drawAttraction(r) {
   const names = { dusuk: "Düşük", orta: "Orta", yuksek: "Yüksek" }, e = r.existing;
   $("attractResult").hidden = false;
-  table("attractTable", ["Senaryo", "1 puan farkta geçen pay", "Çekilen, mn TL", "Müşteri", "Yeni paranın katkısı, mn TL", "Mevcutlarla net, mn TL"],
-    r.scenarios.map(s => [names[s.name], pct(s.per_point_pct, 0), nf(s.volume_mn), nf(s.customers, 0), signed(s.nii_mn, 1), signed(s.net_nii_mn, 1)]));
+  table("attractTable", ["Senaryo", "1 puan farkta geçen pay", "Çekilen, mn TL", "Bugünkü faizle gelen, mn TL", "Müşteri", "Çekilen paranın yıllık katkısı, mn TL", "Faizi değiştirmenin yıllık net etkisi, mn TL"],
+    r.scenarios.map(s => [names[s.name], pct(s.per_point_pct, 0), nf(s.volume_mn), nf(s.current_volume_mn), nf(s.customers, 0), signed(s.nii_mn, 1), s.net_nii_mn === null ? "Hesaplanamaz" : signed(s.net_nii_mn, 1)]));
   const better = r.scenarios[0].banks.filter(b => b.advantage_pp > 0).map(b => b.bank);
   $("attractNotes").replaceChildren(...[
-    better.length ? "Faizimiz şu bankalardan yüksek: " + better.join(", ") + "." : "Bu faiz hiçbir bankanın ilan ettiğinden yüksek değil, bu yüzden müşteri gelmez sayılır.",
-    `Marj ${signed(r.margin_pp)} puan. ${pct(r.break_even_rate, 2)} üzerinde verilen her faiz zarar ettirir.`,
-    `Aynı faiz mevcut müşteriye de verilirse kalan para ${signed(e.volume_change_mn, 0)} mn TL, yıllık katkı ${signed(e.nii_change_mn, 1)} mn TL değişir.`,
+    better.length ? "Faizimiz şu bankalardan yüksek: " + better.join(", ") + "." : "Bu faiz, okunan bankaların hiçbirinden yüksek değil, bu yüzden müşteri gelmez sayılır.",
+    `Marj ${signed(r.margin_pp)} puan. ${pct(r.break_even_rate, 2)} üzerindeki faizde, bu varsayımlarla yeni mevduatın net katkısı eksiye düşer.`,
+    e.model_reliable ? `Aynı faiz mevcut müşteriye de verilir: kalan para ${signed(e.volume_change_mn, 0)} mn TL, yıllık katkı ${signed(e.nii_change_mn, 1)} mn TL değişir. Net etki bunu içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.`
+      : "Bu ürünün yenileme modeli güvenilir değil, mevcut müşteri etkisi ve net etki hesaplanmadı.",
     ...(e.extrapolated ? ["Faiz bugünkünden 3 puandan fazla farklı. Mevcut müşteri etkisi modelin denendiği aralığın dışında, güvenilirliği düşük."] : []),
     `Varsayımlar: hedeflenen para bankalara eşit dağılır, müşteri başına ${nf(r.ticket_tl, 0)} TL, bir bankadan en fazla ${pct(r.cap_pct, 0)} gelir.`,
-    "Yeni müşteriye özel faizler ilk vadeyle sınırlıdır. O bankaların eski müşterisi daha düşük faiz alıyor olabilir, yani hesap onlar için temkinlidir.",
+    "Kampanya faizleri ilk vadeyle sınırlıdır. O bankaların mevcut müşterilerine verdiği gerçek faiz bilinmez, bu yüzden geçiş olduğundan az veya çok hesaplanabilir.",
   ].map(t => el("li", t)));
 }
 async function loadAudit() {

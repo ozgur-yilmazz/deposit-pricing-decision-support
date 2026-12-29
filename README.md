@@ -2,7 +2,7 @@
 
 Vadesi dolan mevduat için bankanın hangi faizi vermesi gerektiğini öneren küçük bir karar destek sistemi. Likidite hedefini tutturan seçenekler içinde en yüksek net faiz katkısını arar, gerekçesini yazar ve kararı onaya sunar.
 
-**Banka verisi sentetiktir.** Gerçek banka veya müşteri verisi içermez. Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
+**Müşteri ve mevduat verisi sentetiktir.** Gerçek olan iki şey vardır: TCMB'nin politika faizi kararları ve bankaların kendi sayfalarında ilan ettiği mevduat faizleri.
 
 ![Ekran](docs/ekran.png)
 
@@ -76,7 +76,7 @@ Hangi müşterinin hangi bankadan ayrıldığını gösteren veri yok. Bu yüzde
 
 `çekilen = havuz / banka sayısı × min(%30, puan başına geçiş × bizim faizin üstünlüğü)`
 
-Puan başına geçiş düşük, orta ve yüksek senaryoda %1, %3 ve %6'dır. Havuz, yani rakiplerde vadesi dolan ve hedeflenen tutar, kullanıcının girdiği bir varsayımdır. Faizi eşit veya daha yüksek olan bankadan kimse gelmez sayılır. Aynı faizin mevcut müşterilere verilmesinin maliyeti de ayrıca gösterilir.
+Bu, her banka için ayrı hesaplanır ve toplanır. Puan başına geçiş düşük, orta ve yüksek senaryoda %1, %3 ve %6'dır. Havuz, yani rakiplerde vadesi dolan ve hedeflenen tutar, kullanıcının girdiği bir varsayımdır. Faizi eşit veya daha yüksek olan bankadan kimse gelmez sayılır. Net etki, faizi değiştirmenin etkisidir: aynı faizin mevcut müşterilere verilmesinin maliyetini içerir, bugünkü faizle zaten gelecek paranın katkısını düşer.
 
 ## Varsayımlar
 
@@ -96,7 +96,7 @@ Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/co
 ## Bilinen sınırlar
 
 - TCMB dosyası canlı bağlantı değildir. Yeni bir karardan sonra dosyaya satır eklenip `python -m app.cli yukle` çalıştırılmalıdır. Öneri, son mevduat haftasında yürürlükte olan faizi kullanır: yeni karar, mevduat verisi o tarihe ulaşınca yansır. Dosyaya hiç yazılmamış veya biçimi doğru ama değeri yanlış yazılmış bir karar fark edilmez.
-- İlan edilen faiz, müşteriyle pazarlıkta verilen faiz değildir. Bazıları yalnızca yeni müşteriye ve ilk vadeye özeldir, ekranda ayrıca yazar. Sayfanın düzeni değişirse o banka okunamaz.
+- İlan edilen faiz, müşteriyle pazarlıkta verilen faiz değildir. Bazıları yalnızca o bankada vadeli hesabı olmayana ve ilk vadeye özeldir, ekranda ayrıca yazar. Sayfanın düzeni değişirse o banka okunamaz.
 - Net katkı yıllıklandırılmıştır. Stopaj, sigorta primi ve operasyon maliyeti yoktur.
 - Faizi biz belirlediğimiz için gerçek veride neden sonuç ilişkisi karışabilir. Canlıda küçük kontrollü fiyat denemeleri gerekir.
 - Rakibin bizim fiyatımıza tepkisi modellenmez.

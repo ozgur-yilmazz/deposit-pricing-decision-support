@@ -1,43 +1,43 @@
 fetched_on,bank,offer,segment,tenor,rate,source_url
-2026-12-29,Ziraat Bankası,standart,kitle,32,30,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,Ziraat Bankası,standart,kitle,92,29,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,Ziraat Bankası,standart,kitle,181,25,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,Ziraat Bankası,standart,varlikli,32,31,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,Ziraat Bankası,standart,varlikli,92,30,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,Ziraat Bankası,standart,varlikli,181,26,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
-2026-12-29,İş Bankası,hosgeldin,kitle,32,38,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
-2026-12-29,İş Bankası,hosgeldin,kitle,92,38,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
+2026-12-29,Ziraat Bankası,standart,kitle,32,30.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,Ziraat Bankası,standart,kitle,92,29.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,Ziraat Bankası,standart,kitle,181,25.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,Ziraat Bankası,standart,varlikli,32,31.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,Ziraat Bankası,standart,varlikli,92,30.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,Ziraat Bankası,standart,varlikli,181,26.0,https://www.ziraatbank.com.tr/tr/fiyatlar-ve-oranlar
+2026-12-29,İş Bankası,hosgeldin,kitle,32,38.0,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
+2026-12-29,İş Bankası,hosgeldin,kitle,92,38.0,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
 2026-12-29,İş Bankası,hosgeldin,kitle,181,28.5,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
 2026-12-29,İş Bankası,hosgeldin,varlikli,32,38.25,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
 2026-12-29,İş Bankası,hosgeldin,varlikli,92,38.25,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
-2026-12-29,İş Bankası,hosgeldin,varlikli,181,29,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
+2026-12-29,İş Bankası,hosgeldin,varlikli,181,29.0,https://www.isbank.com.tr/kampanyali-mevduat-oranlari
 2026-12-29,Garanti BBVA,hosgeldin,kitle,32,38.75,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
 2026-12-29,Garanti BBVA,hosgeldin,kitle,92,37.5,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
 2026-12-29,Garanti BBVA,hosgeldin,kitle,181,32.5,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
-2026-12-29,Garanti BBVA,hosgeldin,varlikli,32,39,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
+2026-12-29,Garanti BBVA,hosgeldin,varlikli,32,39.0,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
 2026-12-29,Garanti BBVA,hosgeldin,varlikli,92,37.5,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
-2026-12-29,Garanti BBVA,hosgeldin,varlikli,181,34,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
-2026-12-18,DenizBank,belirtilmemis,kitle,32,36.5,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-18,DenizBank,belirtilmemis,kitle,92,36.75,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-18,DenizBank,belirtilmemis,kitle,181,36,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-18,DenizBank,belirtilmemis,varlikli,32,37,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-18,DenizBank,belirtilmemis,varlikli,92,37,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-18,DenizBank,belirtilmemis,varlikli,181,36.5,https://www.denizbank.com/en/accounts/e-deposit
-2026-12-29,QNB,belirtilmemis,kitle,32,28,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
+2026-12-29,Garanti BBVA,hosgeldin,varlikli,181,34.0,https://garantibbva.com.tr/tr/bireysel/mevduat_ve_yatirim/mevduat_urunleri/e_vadeli_tl_kampanyalar.page
+2026-12-29,DenizBank,belirtilmemis,kitle,32,36.5,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,DenizBank,belirtilmemis,kitle,92,36.75,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,DenizBank,belirtilmemis,kitle,181,36.0,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,DenizBank,belirtilmemis,varlikli,32,37.0,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,DenizBank,belirtilmemis,varlikli,92,37.0,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,DenizBank,belirtilmemis,varlikli,181,36.5,https://www.denizbank.com/en/accounts/e-deposit
+2026-12-29,QNB,belirtilmemis,kitle,32,28.5,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
 2026-12-29,QNB,belirtilmemis,kitle,92,28.25,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
 2026-12-29,QNB,belirtilmemis,kitle,181,28.25,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
-2026-12-29,QNB,belirtilmemis,varlikli,32,30.75,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
+2026-12-29,QNB,belirtilmemis,varlikli,32,31.25,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
 2026-12-29,QNB,belirtilmemis,varlikli,92,31.5,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
 2026-12-29,QNB,belirtilmemis,varlikli,181,31.25,https://www.qnb.com.tr/e-vadeli-mevduat-urunleri
-2026-12-29,Fibabanka,standart,kitle,32,35,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
-2026-12-29,Fibabanka,standart,kitle,92,34,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
-2026-12-29,Fibabanka,standart,kitle,181,32,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
-2026-12-29,Fibabanka,standart,varlikli,32,37,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
-2026-12-29,Fibabanka,standart,varlikli,92,36,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
+2026-12-29,Fibabanka,standart,kitle,32,35.0,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
+2026-12-29,Fibabanka,standart,kitle,92,34.0,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
+2026-12-29,Fibabanka,standart,kitle,181,32.0,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
+2026-12-29,Fibabanka,standart,varlikli,32,37.0,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
+2026-12-29,Fibabanka,standart,varlikli,92,36.0,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
 2026-12-29,Fibabanka,standart,varlikli,181,34.5,https://www.fibabanka.com.tr/en/product-and-service-fees/personal-interest-rates/time-term-deposit-interest-rates
-2026-12-29,Anadolubank,belirtilmemis,kitle,32,37,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
-2026-12-29,Anadolubank,belirtilmemis,kitle,92,32,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
-2026-12-29,Anadolubank,belirtilmemis,kitle,181,30,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
-2026-12-29,Anadolubank,belirtilmemis,varlikli,32,37,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
-2026-12-29,Anadolubank,belirtilmemis,varlikli,92,32,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
-2026-12-29,Anadolubank,belirtilmemis,varlikli,181,30,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,kitle,32,37.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,kitle,92,32.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,kitle,181,30.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,varlikli,32,37.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,varlikli,92,32.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
+2026-12-29,Anadolubank,belirtilmemis,varlikli,181,30.0,https://www.anadolubank.com.tr/birikim-ve-mevduat/e-vadeli-hesap
