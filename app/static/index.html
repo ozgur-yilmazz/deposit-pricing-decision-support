@@ -215,7 +215,7 @@ function drawBanks() {
   const seg = $("bankSegment").value, tenor = +$("bankTenor").value, same = r => r.segment === seg && r.tenor === tenor;
   const ours = bankData.ours.find(same), banks = bankData.banks.filter(same);
   $("attractResult").hidden = true; $("attractRate").value = ours ? ours.rate : "";
-  $("bankInfo").textContent = nf(bankData.ticket_tl[seg], 0) + " TL için brüt yıllık faiz, bankaların kendi sayfalarından.";
+  $("bankInfo").textContent = nf(bankData.ticket_tl[seg], 0) + " TL için brüt yıllık faiz, bankaların kendi sayfalarından. QNB'nin tablosu yatırılan tutara değil, bankadaki toplam portföye göredir.";
   const rows = [...banks, ...(ours ? [{ ...ours, bank: "Biz (sentetik)", mine: true }] : [])].sort((a, b) => b.rate - a.rate);
   table("banks", ["Banka", "Faiz", "Bugünkü faizimize göre, puan", "Teklif", "Okunduğu gün", "Kaynak"], rows.map(b =>
     [b.bank, pct(b.rate, 2), b.mine || !ours ? "" : signed(b.rate - ours.rate), b.mine ? "" : OFFER[b.offer], b.mine ? "" : day(b.fetched_on), ""]))

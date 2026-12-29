@@ -96,7 +96,7 @@ Politika faizi `external/tcmb_1_hafta_repo.csv` dosyasından, diğerleri `app/co
 ## Bilinen sınırlar
 
 - TCMB dosyası canlı bağlantı değildir. Yeni bir karardan sonra dosyaya satır eklenip `python -m app.cli yukle` çalıştırılmalıdır. Öneri, son mevduat haftasında yürürlükte olan faizi kullanır: yeni karar, mevduat verisi o tarihe ulaşınca yansır. Dosyaya hiç yazılmamış veya biçimi doğru ama değeri yanlış yazılmış bir karar fark edilmez.
-- İlan edilen faiz, müşteriyle pazarlıkta verilen faiz değildir. Bazıları yalnızca o bankada vadeli hesabı olmayana ve ilk vadeye özeldir, ekranda ayrıca yazar. Sayfanın düzeni değişirse o banka okunamaz.
+- İlan edilen faiz, müşteriyle pazarlıkta verilen faiz değildir. Bazıları yalnızca o bankada vadeli hesabı olmayana ve ilk vadeye özeldir, ekranda ayrıca yazar. QNB'nin tablosu yatırılan tutara değil, bankadaki toplam portföye göredir. Sayfanın düzeni değişirse o banka okunamaz.
 - Net katkı yıllıklandırılmıştır. Stopaj, sigorta primi ve operasyon maliyeti yoktur.
 - Faizi biz belirlediğimiz için gerçek veride neden sonuç ilişkisi karışabilir. Canlıda küçük kontrollü fiyat denemeleri gerekir.
 - Rakibin bizim fiyatımıza tepkisi modellenmez.
